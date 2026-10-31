@@ -48,7 +48,7 @@ function renderInvite(kind) {
     <button type="button" class="holoinv hasart${LA.tongoUnlocked() ? "" : " done"}" data-ltact-game="tongo" ${LA.tongoUnlocked() ? "" : "disabled"}><img class="chipart" src="assets/chip-tongo.webp" alt="">Tongo${LA.tongoUnlocked() ? "" : " · dock at DS9"}</button>
   </p>` : "";
   const btns = targets.map(t => `<button type="button" class="holoinv" data-ltact-ask="${esc(t.id)}" data-kind="${kind}" style="min-height:44px;width:100%;text-align:left">${esc(t.short)} · ${esc(t.word)}</button>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>${title}</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>${title}</h3>
     <p class="cnote">${left} left today · ${cost}. Guests sit at the table (south). Blocked in red alert / away.</p>
     ${games}
     <div class="plsec">INVITE · ${targets.length} aboard</div>
@@ -69,7 +69,7 @@ function renderQuestOffer() {
   const offers = LA.listQuestOffers();
   const rows = offers.map(o => `<div class="req"><div>${esc(o.title)}<small>${esc(o.short)} · present-only · 2–3 beats</small></div>
     <button data-ltact-accept="${esc(o.id)}" style="min-height:44px">ACCEPT</button></div>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>PERSONAL ASK</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>PERSONAL ASK</h3>
     <p class="cnote">One active quest. Finishing starts a real-day cooldown for that crewmate. Nothing advances while you are away.</p>
     ${rows || "<p class='cnote'>No asks right now (need Friendly opinion or a matching hook).</p>"}
   </div><div class="holofoot"><button class="close" data-ltact-close="1">CLOSE</button></div></div>`;
@@ -84,12 +84,12 @@ function renderChat() {
   const m = modal("ltActChat");
   if (!v) {
     if (quest && quest.mode === "approaching") {
-      m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>QUEST</h3><p class="cnote">${esc(quest.title)} — ${esc(quest.who)} is coming over…</p></div>
+      m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>QUEST</h3><p class="cnote">${esc(quest.title)} — ${esc(quest.who)} is coming over…</p></div>
         <div class="holofoot"><button class="close" data-ltact-close="1">CLOSE</button></div></div>`;
       m.hidden = false; return;
     }
     if (quest && !quest.here) {
-      m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>${esc(quest.title)}</h3>
+      m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>${esc(quest.title)}</h3>
         <p class="cnote">Meet them on ${esc(quest.deck)}.</p></div>
         <div class="holofoot"><button class="close" data-ltact-goto="${esc(quest.deck)}" style="min-height:44px">GO</button>
         <button class="close" data-ltact-close="1">CLOSE</button></div></div>`;
@@ -102,7 +102,7 @@ function renderChat() {
   const endBtn = v.end ? `<button class="close" data-ltact-ans="0" style="min-height:44px">Done</button>` : "";
   const artKey = (typeof v.art === "string" && v.art) ? v.art : null;
   const art = artKey ? `<div class="ltact-still" data-art="${esc(artKey)}"><img alt="" src="assets/story/${esc(artKey)}.webp" onerror="this.parentNode.classList.add('none')"></div>` : "";
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>${tag}${esc((v.title || v.kind || "CHAT").toString().toUpperCase())}</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>${tag}${esc((v.title || v.kind || "CHAT").toString().toUpperCase())}</h3>
     ${art}
     <p class="mline">${esc(v.q)}</p>
     <div class="holoinvs" style="flex-direction:column">${choices}</div>
@@ -126,7 +126,7 @@ export function refreshLtAct() {
   else if (s && s.phase === "approach") {
     const m = modal("ltActChat");
     const title = ({ meal: "MEAL", cards: "CARDS", repair: "REPAIR", mentor: "MENTOR", duty: "WATCH" })[s.kind] || "WAIT";
-    m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>${title}</h3>
+    m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>${title}</h3>
       <p class="cnote">They are coming over…</p></div>
       <div class="holofoot"><button class="close" data-ltact-dismiss="1">CANCEL</button></div></div>`;
     m.hidden = false;
@@ -151,7 +151,7 @@ export function openRepair() {
   const m = modal("ltActPanel");
   const rows = calls.map(c => `<div class="req"><div>Fix ${esc(c.short)}'s ${esc(c.item)}<small>In-room scene · uses existing kit parts cost</small></div>
     <button data-ltact-repair="${esc(c.who)}" style="min-height:44px">ACCEPT</button></div>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>REPAIR CALL</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>REPAIR CALL</h3>
     <p class="cnote">${LA.repairLeft()} left today. Present-only; never resolves while away.</p>
     ${rows || "<p class='cnote'>No kit requests open. Check CREW ▸ favours later.</p>"}
   </div><div class="holofoot"><button class="close" data-ltact-close="1">CLOSE</button></div></div>`;
@@ -168,7 +168,7 @@ export function openMentor() {
     const cls = j.locked ? " holodone done" : "";
     return `<button type="button" class="holoinv${cls}" data-ltact-mentor="${esc(j.id)}" style="min-height:44px;width:100%;text-align:left" ${j.locked ? "disabled aria-disabled=\"true\"" : ""}>${esc(j.short)}${j.green ? " · Green" : ""} · ${esc(j.word)}${j.locked ? " · locked today" : ""}</button>`;
   }).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>MENTORING</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>MENTORING</h3>
     <p class="cnote">One session per real day on Bridge / Engineering. Declined invites stay locked today. ${list.length} juniors.</p>
     <div class="holoinvs ltact-invlist">${rows || "<p class='cnote'>No juniors aboard.</p>"}</div>
   </div><div class="holofoot"><button class="close" data-ltact-close="1">CLOSE</button></div></div>`;
@@ -179,7 +179,7 @@ export function openLog() {
   const crew = Object.values(G.prog.crew.slots || {}).filter(id => id && G.prog.crew.occ[id]);
   const opts = [`<option value="">(no dedicate)</option>`].concat(crew.map(id => `<option value="${esc(id)}">${esc(G.prog.crew.occ[id].short)}</option>`)).join("");
   const m = modal("ltActPanel");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>WRITE A LOG</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>WRITE A LOG</h3>
     <p class="cnote">Mad-libs · one entry per real day · prompts from things you did while present.</p>
     <label class="cnote">Opening</label>
     <select id="ltLogOpen" style="min-height:44px;width:100%">${pr.opens.map(t => `<option>${esc(t)}</option>`).join("")}</select>
@@ -223,7 +223,7 @@ function renderShowInvite() {
   const m = modal("ltActPanel");
   const targets = LA.inviteTargets("show");
   const btns = targets.map(t => `<button type="button" class="holoinv" data-ltact-ask="${esc(t.id)}" data-kind="show" style="min-height:44px;width:100%;text-align:left">${esc(t.short)} · ${esc(t.word)}</button>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>SHOW SOMEONE IN</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>SHOW SOMEONE IN</h3>
     <p class="cnote">${LA.showLeft()} left today. Guest walks to your quarters (in-room). Romance lines only if romance is on. ${targets.length} aboard.</p>
     <div class="plsec">INVITE</div>
     <div class="holoinvs ltact-invlist">${btns || "<p class='cnote'>Nobody free right now.</p>"}</div>
@@ -254,7 +254,7 @@ function renderSparInvite() {
   const list = LA.sparTargets();
   const art = LA.sparArtOn();
   const rows = list.map(j => `<button type="button" class="holoinv" data-ltact-spar="${esc(j.id)}" style="min-height:44px">${esc(j.short)}${j.love ? " · keen" : ""} · ${esc(j.word)}</button>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>SPARRING</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>SPARRING</h3>
     <p class="cnote">One bout per real day. ${art && LA.gymRoomOn() ? "On the Gym mat" : art ? "Spar poses on" : "Open floor in the Mess (stand-in)"}${art ? "" : " — spar sheet gated"}. No injuries.</p>
     <div class="holoinvs">${rows || "<p class='cnote'>No partners free.</p>"}</div>
   </div><div class="holofoot"><button class="close" data-ltact-close="1">CLOSE</button></div></div>`;
@@ -280,15 +280,15 @@ function renderPhaser() {
   const v = LA.phaserView();
   if (!v) { m.hidden = true; return; }
   if (v.end) {
-    m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>PHASER RANGE · DONE</h3>
+    m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>PHASER RANGE · DONE</h3>
       <p class="mline">${esc(v.q)}</p></div>
       <div class="holofoot"><button class="close" data-ltact-phaser-done="1" style="min-height:44px">Done</button></div></div>`;
     m.hidden = false; return;
   }
   // Rebuild body each refresh so countdown + target move; keep structure stable for taps
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3 id="phaserTitle">PHASER RANGE · ${v.left | 0}s</h3>
-    <p class="cnote" id="phaserNote">Tap targets (44px). Stun setting. ${v.hits | 0} hits · ${v.miss | 0} miss.</p>
-    <div id="phaserArena" class="phaser-arena" style="position:relative;height:min(36vh,220px);background:#0a1420;border-radius:12px;overflow:hidden;touch-action:manipulation"></div>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3 id="phaserTitle">PHASER RANGE · ${v.left | 0}s</h3>
+    <p class="cnote" id="phaserNote">Tap targets. Stun setting. ${v.hits | 0} hits · ${v.miss | 0} miss.</p>
+    <div id="phaserArena" class="phaser-arena scrollpanel" style="position:relative;height:min(36vh,220px);border-radius:12px;overflow:hidden;touch-action:manipulation"></div>
   </div><div class="holofoot"><button class="close" data-ltact-dismiss="1" style="min-height:44px">LEAVE RANGE</button></div></div>`;
   m.hidden = false;
   const arena = m.querySelector("#phaserArena");
@@ -298,17 +298,17 @@ function renderPhaser() {
 
 function paintPhaserArena(arena, v) {
   arena.innerHTML = "";
-  // Optional Lt pose strip when phaserArt loaded (preview / future)
-  if (v.phaserArt) {
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 80; canvas.height = 160;
-      canvas.style.cssText = "position:absolute;left:4px;bottom:4px;width:48px;height:96px;image-rendering:pixelated;pointer-events:none;opacity:.95";
-      canvas.className = "phaser-lt";
-      arena.appendChild(canvas);
-      drawPhaserLtPreview(canvas, v.pose || "aim");
-    } catch (e) {}
+  // Stand-in decoy targets (visual only — range art not approved yet)
+  const decoys = v.decoys || [
+    { x: 22, y: 28, s: 22 }, { x: 78, y: 42, s: 18 }, { x: 48, y: 18, s: 16 },
+  ];
+  for (const d of decoys) {
+    const el = document.createElement("div");
+    el.className = "phaser-decoy";
+    el.style.cssText = `left:${d.x}%;top:${d.y}%;width:${d.s}px;height:${d.s}px;margin:-${d.s / 2}px 0 0 -${d.s / 2}px`;
+    arena.appendChild(el);
   }
+  // Lt pose lives on the deck when phaserArt is ON — no tiny panel twin
   if (!v.target) return;
   const b = document.createElement("button");
   b.type = "button"; b.className = "phaser-tgt"; b.setAttribute("aria-label", "Target");
@@ -387,7 +387,7 @@ function renderShorePick() {
   const targets = LA.inviteTargets("shore");
   const inv = targets.map(t => `<button type="button" class="holoinv" data-ltact-ask="${esc(t.id)}" data-kind="shore" style="min-height:44px;width:100%;text-align:left">${esc(t.short)} · ${esc(t.word)}</button>`).join("");
   const rows = picks.map(p => `<button type="button" class="holoinv" data-ltact-shore="${esc(p.id)}" style="min-height:44px;width:100%;text-align:left"><b>${esc(p.title)}</b><small style="display:block;opacity:.8">${esc(p.sub)}${p.needGuest ? " · invite first" : ""}</small></button>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>SHORE EVENING · DS9</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>SHORE EVENING · DS9</h3>
     <p class="cnote">${LA.shoreLeft()} left this visit · present-only. Quark / Promenade reuse existing stills; temple art gated. Romance lines only if romance is on.</p>
     <div class="plsec">EVENING</div>
     <div class="holoinvs ltact-invlist">${rows}</div>
@@ -411,7 +411,7 @@ function renderAwayPick() {
   const targets = LA.inviteTargets("away");
   const inv = targets.map(t => `<button type="button" class="holoinv" data-ltact-ask="${esc(t.id)}" data-kind="away" style="min-height:44px;width:100%;text-align:left">${esc(t.short)} · ${esc(t.word)}</button>`).join("");
   const rows = missions.map(p => `<button type="button" class="holoinv" data-ltact-away="${esc(p.id)}" style="min-height:44px;width:100%;text-align:left"><b>${esc(p.title)}</b><small style="display:block;opacity:.8">${esc(p.blurb)}</small></button>`).join("");
-  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody"><h3>AWAY TEAM</h3>
+  m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>AWAY TEAM</h3>
     <p class="cnote">${LA.awayLeft()} left today · present-only · distinct from idle happenings. Invite 1+ teammate (or solo after two nos). War pacing: no ship kill. New stills gated (awayArt OFF).</p>
     <div class="plsec">INVITE</div>
     <div class="holoinvs ltact-invlist">${inv || "<p class='cnote'>Nobody free.</p>"}

@@ -1954,7 +1954,7 @@ export function startPhaserRange() {
     target: randTarget(), art: artOn, nextAt: 0.6, pose: "aim", xpPaid: 0,
   };
   if (A().session.target) A().session.target.born = 0;
-  toast("Phaser range · stun setting · tap targets", "info");
+  // no start toast — panel subtitle covers it (toast was covering the HUD)
   return { ok: true };
 }
 

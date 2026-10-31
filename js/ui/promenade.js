@@ -22,7 +22,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function el() {
   let m = $("#promCard");
-  if (!m) { m = document.createElement("div"); m.id = "promCard"; m.hidden = true; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The Promenade"); ($("#stage") || document.body).appendChild(m); }
+  if (!m) { m = document.createElement("div"); m.id = "promCard"; m.className = "scrollpanel"; m.hidden = true; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The Promenade"); ($("#stage") || document.body).appendChild(m); }
   return m;
 }
 const alumni = () => (Array.isArray(G.prog.alumni) ? G.prog.alumni : []);

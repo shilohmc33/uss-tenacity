@@ -134,7 +134,7 @@ document.querySelectorAll("[data-sheet]").forEach(b => b.onclick = () => {
 $("#sheetClose").onclick = closeSheet;
 window.addEventListener("resize", resize);
 document.addEventListener("gesturestart", e => e.preventDefault());
-document.addEventListener("touchmove", e => { if (!e.target.closest("#panels,.chips,.card,.storypanel,#holoPanel,#holoScene,.holocard,.holobody,.holoblurb,.holostory,.holodecline,.holoscene,.holoframe")) e.preventDefault(); }, { passive: false });
+document.addEventListener("touchmove", e => { if (!e.target.closest(".scrollpanel,#panels,.chips,.card,.storypanel,.holocard,.holobody,.holoblurb,.holostory,.holodecline,.holoscene,.holoframe,#holoPanel,#holoScene,.ra-card,#raSheet,#wbCard,#promCard,.dcpanel,.dcwrap,#ltActPanel,#ltActChat,#bcCard,#idlePause,.sttext,.stchoices,#medPanel,#beatPanel,#romPanel,#plogPanel,#boardPanel,#specPanel,#decorPanel,#liftPanel,#safetyPanel,#bgPanel,#namePanel,#tabLock")) e.preventDefault(); }, { passive: false });
 on("fx", (k, d) => { if (k === "openLift") openLiftPanel(); else if (k === "closeLift") closeLiftPanel(); else { if (k === "levelUp" || k === "promotion") flashLevel(); deckFx(k, d); } });
 
 // ---------- loop ----------

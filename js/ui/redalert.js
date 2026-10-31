@@ -21,7 +21,7 @@ export const uiBlocked = (except = null) => sheetOpen() || [...document.querySel
 export const canRespond = () => isPresent() && !uiBlocked();
 export function initRedAlert() {
   $("#redBanner").insertAdjacentHTML("afterend", `<button id="raBtn" hidden type="button"></button>`);
-  document.body.insertAdjacentHTML("beforeend", `<div id="raSheet" hidden role="dialog" aria-label="Red alert"><div class="ra-card"><div id="raBody"></div></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="raSheet" hidden role="dialog" aria-label="Red alert"><div class="ra-card scrollpanel"><div id="raBody"></div></div></div>`);
   $("#raBtn").addEventListener("click", () => { if (canRespond()) openView(); });
   for (const sel of ["#redBanner span", "#redThreat", "#battleHud"]) { const el = $(sel); if (el) { el.style.cursor = "pointer"; el.addEventListener("click", () => { if (G.sp.battle && canRespond()) openView(); }); } }   // a live fight: tap to open the view
   $("#raSheet").addEventListener("click", e => { const b = e.target.closest("[data-ra]"); if (!b) return;

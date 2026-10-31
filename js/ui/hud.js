@@ -62,30 +62,30 @@ export function buildHud() {
   });
   $("#p-crew").insertAdjacentHTML("beforeend", `<div id="career"></div><div id="quarters"></div><div id="plogBox"></div><div id="relations"></div><div id="memoriam"></div><div id="fleet"></div><div id="favours"></div><div id="safety"></div>`);
   $("#p-duty").insertAdjacentHTML("beforeend", `<div id="reqBox"></div>`);
-  document.body.insertAdjacentHTML("beforeend", `<div id="plogPanel" class="modal" hidden><div class="card"><div id="plogBody"></div><button class="close" data-close="plogPanel">CLOSE</button></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="plogPanel" class="modal" hidden><div class="card scrollpanel"><div id="plogBody"></div><button class="close" data-close="plogPanel">CLOSE</button></div></div>`);
   $("#plogPanel").addEventListener("click", plogClick);
-  document.body.insertAdjacentHTML("beforeend", `<div id="decorPanel" class="modal" hidden><div class="card"><h3 id="decorTitle">QUARTERS</h3><div id="decorList"></div><button class="close" data-close="decorPanel">CLOSE</button></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="decorPanel" class="modal" hidden><div class="card scrollpanel"><h3 id="decorTitle">QUARTERS</h3><div id="decorList"></div><button class="close" data-close="decorPanel">CLOSE</button></div></div>`);
   $("#decorList").addEventListener("click", decorClick);
   // phase 5: promotion board + specialisation picker (modals over everything; fit 390x844, 844x390, 1280x800)
-  document.body.insertAdjacentHTML("beforeend", `<div id="boardPanel" class="modal" hidden><div class="card"><div id="boardBody"></div></div></div><div id="specPanel" class="modal" hidden><div class="card"><h3 id="specTitle">SPECIALISATION</h3><div id="specList"></div><button class="close" data-spec="later">DECIDE LATER</button></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="boardPanel" class="modal" hidden><div class="card scrollpanel"><div id="boardBody"></div></div></div><div id="specPanel" class="modal" hidden><div class="card scrollpanel"><h3 id="specTitle">SPECIALISATION</h3><div id="specList"></div><button class="close" data-spec="later">DECIDE LATER</button></div></div>`);
   $("#boardPanel").addEventListener("click", boardClick);
   // pass 06: live sickbay scene (surgery + outcome) and the one-time Crew safety prompt
-  document.body.insertAdjacentHTML("beforeend", `<div id="medPanel" class="modal" hidden><div class="card med"><div id="medBody"></div></div></div><div id="safetyPanel" class="modal" hidden><div class="card med"><div id="safetyBody"></div></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="medPanel" class="modal" hidden><div class="card med scrollpanel"><div id="medBody"></div></div></div><div id="safetyPanel" class="modal" hidden><div class="card med scrollpanel"><div id="safetyBody"></div></div></div>`);
   $("#medPanel").addEventListener("click", e => { if (e.target.closest("[data-med=assist]")) { MD.assistSurgery(); medKey = ""; renderMedScene(); return; } if (e.target.closest("[data-med=close]")) { MD.closeScene(); $("#medPanel").hidden = true; medKey = ""; } });
   $("#safetyPanel").addEventListener("click", e => { const b = e.target.closest("[data-safety]"); if (!b) return; MD.answerGentlePrompt(b.dataset.safety === "gentle"); $("#safetyPanel").hidden = true; });
   // Personal Log phase 3: a chat-choice beat (three replies; Insight may flag the risky one with ⚠)
-  document.body.insertAdjacentHTML("beforeend", `<div id="beatPanel" class="modal" hidden><div class="card beat"><div id="beatBody"></div></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="beatPanel" class="modal" hidden><div class="card beat scrollpanel"><div id="beatBody"></div></div></div>`);
   $("#beatPanel").addEventListener("click", beatClick);
   // Personal Log phase 4: romance scenes (the signal, a date with the fade, the disclosure)
-  document.body.insertAdjacentHTML("beforeend", `<div id="romPanel" class="modal" hidden><div class="card beat rom"><div id="romBody"></div></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="romPanel" class="modal" hidden><div class="card beat rom scrollpanel"><div id="romBody"></div></div></div>`);
   $("#romPanel").addEventListener("click", romClick);
   RA.initRedAlert();
   // Q1 #9: the one-time Academy background pick; Q1 #8: the welcome-back card (non-modal, tap or ~9 s)
-  document.body.insertAdjacentHTML("beforeend", `<div id="bgPanel" class="modal" hidden><div class="card"><div id="bgBody"></div></div></div><div id="wbCard" hidden role="status"></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div id="bgPanel" class="modal" hidden><div class="card scrollpanel"><div id="bgBody"></div></div></div><div id="wbCard" hidden role="status"></div>`);
   BG.bgUI.shown = () => !$("#bgPanel").hidden; BG.bgUI.hide = () => { $("#bgPanel").hidden = true; };   // Q1b #1
   $("#bgPanel").addEventListener("click", e => { const b = e.target.closest("[data-bg]"); if (!b) return; if (b.dataset.bg !== "later") BG.pickBackground(b.dataset.bg); $("#bgPanel").hidden = true; renderCareer(true); });
   $("#wbCard").addEventListener("click", () => { $("#wbCard").hidden = true; });
-  document.body.insertAdjacentHTML("beforeend", `<div id="namePanel" class="modal" hidden><div class="card"><div id="nameBody"></div></div></div>`);   // the Lt's name (asked once)
+  document.body.insertAdjacentHTML("beforeend", `<div id="namePanel" class="modal" hidden><div class="card scrollpanel"><div id="nameBody"></div></div></div>`);   // the Lt's name (asked once)
   $("#specPanel").addEventListener("click", specClick);
   $("#crewBar").innerHTML = OFFICERS.map(o => `<div class="crew" id="crew-${o.id}"><img src="assets/${o.img}.webp" alt="${o.who}"><div><div class="n">${o.who}</div><div class="r">${o.role}</div><div class="a">${o.ability} — <span class="r">${o.desc}</span></div><div class="s" id="cs-${o.id}"></div></div></div>`).join("");
   on("log", addLogLine);
@@ -443,7 +443,7 @@ export function showBackOnWatch(away, haps = [], opt = {}) {   // Oct 26 C: haps
   } else {
     el.innerHTML = `<div class="k">BACK ON WATCH</div>${rhead}<p class="bowAway">Away <b>${fmt(away)}</b>. Everything held as you left it.</p>${haps.length ? `<div class="bowHaps"><small>While you were away:</small><ul>${haps.map(h => `<li>${esc(h.line)}${h.xp ? ` <b class="bowXp">+${h.xp} XP</b>` : ""}</li>`).join("")}</ul></div>` : ""}${w ? `<p class="bowLine">${esc(w.line)}</p>` : ""}<div class="tap">TAP TO CLOSE</div>`;
   }
-  el.classList.add("bow"); el.dataset.away = String(Math.round(away));
+  el.classList.add("bow", "scrollpanel"); el.dataset.away = String(Math.round(away));
   const sp = el.querySelector(".rpic");
   const fillPic = () => { if (!sp || !sp.isConnected) return; if (pic && !sp.firstChild && !sp.dataset.err) { const im = picImg(pic); im.addEventListener("error", () => { if (!im.isConnected) sp.dataset.err = "1"; }); sp.appendChild(im); } sp.classList.toggle("none", !sp.firstChild); };   // never a broken image: manifest art; a failed load falls back (guardImg)
   fillPic(); artReady().then(fillPic);

@@ -56,7 +56,7 @@ export function guardImg(img, k) {
 }
 export function picImg(k, alt = "") { const i = document.createElement("img"); i.alt = alt; guardImg(i, k); i.src = url(k); return i; }
 function buildFrame(m, c, E, fkey) {
-  m.innerHTML = `<div class="storywrap"><div class="storyframe" data-for="${esc(fkey)}"><img class="sl on" alt="${esc(ST.titleOf(c))}"><img class="sl" alt=""><button class="storyx" data-story-close="1"></button></div><div class="storypanel"></div></div>`;
+  m.innerHTML = `<div class="storywrap"><div class="storyframe" data-for="${esc(fkey)}"><img class="sl on" alt="${esc(ST.titleOf(c))}"><img class="sl" alt=""><button class="storyx" data-story-close="1"></button></div><div class="storypanel scrollpanel"></div></div>`;
   const fr = m.querySelector(".storyframe"), a = ST.artOf(c), mk = MAN ? mainKey(a) : null;
   m.classList.toggle("noart", !mk); if (mk) { setArt(fr, mk, false, mainFb(a, mk)); preload(mk); }   // fb: the resolved main scene (a broken _v2 falls back to it)
   const more = () => { for (const ch of ST.choicesOf(c)) if (!ch.safe && has(`${a.cbase}_c${ch.n}`)) preload(`${a.cbase}_c${ch.n}`); };
@@ -73,7 +73,7 @@ function render() {
     ? `<p class="sttext">${r.word ? `<i class="band">${esc(r.word)}</i> ` : ""}${esc(r.text)}</p><small class="stmore">▾ scroll for more</small><div class="stchips">${r.chips.length ? r.chips.map(([k, t]) => `<span class="stchip ${k}">${esc(t)}</span>`).join("") : `<span class="stchip">no change</span>`}</div><button class="stcont" data-story-continue="1">${r.next != null ? "Continue ▸" : r.battle ? "Red alert" : "Continue"}</button>`
     : `<p class="sttext">${esc(c.text)}</p><small class="stmore">▾ scroll for more</small><div class="stchoices">${ST.choicesOf(c).map(ch => `<button class="stc${ch.safe ? " safe" : ""}${ch.careful ? " careful" : ""}${ch.bonus ? " bonus" : ""}${ch.locked ? " locked" : ""}" data-story-pick="${ch.k}"${ch.ok ? "" : ` disabled aria-disabled="true" title="${esc(ch.why || "")}"`}><span>${ch.bonus ? "★ " : ""}${esc(ch.label)}</span><small>${esc(ch.sub)}${ch.ok || ch.locked ? "" : ` · ${esc(ch.why)}`}</small>${ch.risk ? `<small class="risk">risk: ${esc(ch.risk)}</small>` : ""}</button>`).join("")}</div>`;
   const x = fr.querySelector(".storyx"); x.textContent = "✕"; const xl = r && r.next == null ? "Close" : r ? "Close: stop here (the next step ends safely)" : ST.hasCareful(c) ? "Close: stop here" : "Close: same as the safe choice"; x.setAttribute("aria-label", xl); x.title = xl;   // #8
-  const pn = m.querySelector(".storypanel"); pn.className = "storypanel" + (r ? " out " + r.band : ""); pn.innerHTML = `<b class="sttitle">${esc(ST.titleOf(c).toUpperCase())}${E.nodes ? ` <i class="ststep">${(c.node | 0) + 1}/${E.nodes.length}</i>` : ""}</b>${body}`;
+  const pn = m.querySelector(".storypanel"); pn.className = "storypanel scrollpanel" + (r ? " out " + r.band : ""); pn.innerHTML = `<b class="sttitle">${esc(ST.titleOf(c).toUpperCase())}${E.nodes ? ` <i class="ststep">${(c.node | 0) + 1}/${E.nodes.length}</i>` : ""}</b>${body}`;
   m.hidden = false; document.body.classList.add("story-open");
   if (r && r.band !== "safe") { const a = ST.artOf(c), ch = ST.choicesOf(c).find(z => z.k === r.k), k = ch && `${a.cbase}_c${ch.n}`; if (k && has(k)) { m.classList.remove("noart"); setArt(fr, k, true); } }   // #8: careful = its _c3 art when present, else the scene stays   // the chosen approach's art under the outcome
   const p = pn.querySelector(".sttext"); pn.classList.toggle("more", p.scrollHeight > p.clientHeight + 1);   // P30 cue

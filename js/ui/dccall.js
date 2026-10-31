@@ -14,7 +14,7 @@ let shownKey = "";
 function card() {
   let m = $("#dcCard");
   if (!m) { m = document.createElement("div"); m.id = "dcCard"; m.className = "modal dccard"; m.hidden = true; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Damage-control call");
-    m.innerHTML = `<div class="dcwrap"><div class="dcframe"><img class="sl on" alt=""><img class="sl" alt=""></div><div class="dcpanel"></div></div>`; document.body.appendChild(m); }
+    m.innerHTML = `<div class="dcwrap"><div class="dcframe"><img class="sl on" alt=""><img class="sl" alt=""></div><div class="dcpanel scrollpanel"></div></div>`; document.body.appendChild(m); }
   return m;
 }
 // crossfade to picture k; a missing / failed picture drops the frame (the no-picture fallback)

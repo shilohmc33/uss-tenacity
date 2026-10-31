@@ -36,7 +36,7 @@ export function takeover() {
 function showOverlay() {
   let m = document.getElementById("tabLock");
   if (!m) { m = document.createElement("div"); m.id = "tabLock"; m.className = "modal tablock"; document.body.appendChild(m); }
-  m.innerHTML = `<div class="card"><h3>OPEN IN ANOTHER TAB</h3><p>The Tenacity is running in another tab or window. This tab is read-only, so the two can't overwrite each other's save.</p><button data-tab-take="1">Use this tab</button></div>`;
+  m.innerHTML = `<div class="card scrollpanel"><h3>OPEN IN ANOTHER TAB</h3><p>The Tenacity is running in another tab or window. This tab is read-only, so the two can't overwrite each other's save.</p><button data-tab-take="1">Use this tab</button></div>`;
   m.hidden = false;
 }
 export function initTabLock() {
