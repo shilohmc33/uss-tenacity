@@ -388,7 +388,7 @@ export const CREW_SHEET_PICK = { hale: "human_m2", seo: "human_f2", diallo: null
 // Sheets packed from hi-res masters by tools/pack-masters.py use a larger cell (no clipped weld sparks), same draw scale
 // (standing ~252 cell px -> FIG_H): img -> { w, h, ax, ay }. Anything not listed uses LT2_CELL (160x384, feet 80,376).
 // crewmates with their OWN sheet, by roster id (checked before species / tint-base / uniform fallbacks; works for old saves too)
-export const OWN_SHEETS = { thelev: "andorian", okafor: "okafor" };
+export const OWN_SHEETS = { thelev: "andorian", okafor: "okafor", diallo: "diallo", kovac: "kovac", grevv: "grevv" };
 // Crew spar sheets (same layout as lt-spar-v1: 160×384, feet (80,376), cols up/down/right/left, rows punchA/M/B then blockA/M/B).
 // Per-crew asset when drawn; else department/species generic key. Flag PROG.ltAct.crewSparArt gates use; missing IMG → idle/talk.
 // x offsets applied like lt-spar (right −12, left +4) via applyCrewSparXShift below once frames exist.
@@ -397,7 +397,9 @@ export const CREW_SPAR_SHEETS = {
   hale: "hale-spar-v1",
   okafor: "okafor-spar-v1",
   thelev: "thelev-spar-v1",
-  diallo: "diallo-spar-v1",
+  diallo: "diallo-light-v1",   // light batch A: punch/block rows on the same 15-row sheet
+  kovac: "kovac-light-v1",
+  grevv: "grevv-light-v1",
   orvin: "orvin-spar-v1",
   tren: "tren-spar-v1",
   // Department / species generics (fallback when no personal sheet)
@@ -411,7 +413,7 @@ export const CREW_SPAR_SHEETS = {
   _species_betazoid: "crew-spar-betazoid-v1",
 };
 export const CREW_SPAR_XSHIFT = { right: -12, left: 4 }; // ax' = ax - shift (same as lt-spar-v1)
-// Lt phaser sheet (lt_phaser_v1 — Artist delivered, Shiloh not yet approved → phaserArt OFF, not in IMAGES).
+// Lt phaser sheet (lt_phaser_v1 — Shiloh approved 2026-11-28 → phaserArt ON; preload sheet webp + beam/hit png).
 // 640×1152, 160×384 cells, cols U/D/R/L, 3 rows phaserA=draw / phaserM=aim / phaserB=fire. NO x shift.
 // muzzle_px: cell-local tip of the emitter (from frames_info.json). Beam emitter at x=0 of fx-phaser-beam (512×32).
 export const PHASER_SHEET = {
@@ -428,6 +430,10 @@ export const PHASER_SHEET = {
 
    // art batch 1: Thelev sh'Zarath -> thelev-v1; art batch 2: Cmdr Okafor -> okafor-v2
 export const SHEET_CELL = {
+  "lt-phaser-v1": { w: 160, h: 384, ax: 80, ay: 376 },
+  "diallo-light-v1": { w: 160, h: 384, ax: 80, ay: 376 },
+  "kovac-light-v1": { w: 160, h: 384, ax: 80, ay: 376 },
+  "grevv-light-v1": { w: 160, h: 384, ax: 80, ay: 376 },
   "thelev-v1": { w: 240, h: 288, ax: 120, ay: 280 },
   "okafor-v2": { w: 240, h: 288, ax: 120, ay: 280 },
   "crew-male-v1": { w: 240, h: 288, ax: 120, ay: 280 },
@@ -448,6 +454,7 @@ export const CHAR_SHEETS = {
   lt: {
     "lt-v3": ["walk", "talk", "eat", "computer", "kneel", "weld"],      // sprites/lt_topdown_v3; walk rows = lt_walkfix_v1
     "lt-spar-v1": ["punch", "block"],   // Wave C: 640x2304, 160x384 cells, feet (80,376); rows punchA/M/B then blockA/M/B; play A,M,B,M
+    "lt-phaser-v1": ["phaser"],         // Approved 2026-11-28: 640x1152, draw/aim/fire, no x-shift
   },
   tren: { "tren-v1": ["walk", "talk", "eat", "computer", "kneel", "weld"] },  // sprites/tren_topdown_v1 (Captain T'Ren); up/down walk = tren_walkfix_v1
   // Andorian crewwoman (mess hall ambient NPC, AMBIENT_NPCS below). STAND-IN: her art is delayed, so she borrows
@@ -459,6 +466,14 @@ export const CHAR_SHEETS = {
   // art batch 2: Commander Okafor (Chief Engineer, she/her) - sprites/okafor_v2 masters packed by tools/pack-masters.py
   // (replaces the old male okafor_topdown_v1 strips, which were never wired: she drew on the generic gold crew sheet)
   okafor: { "okafor-v2": ["walk", "talk", "eat", "computer", "kneel", "weld"] },
+  // crew_models_v1 light batch A (Shiloh approved 2026-11-28): 640×5760, 160×384, 15 rows
+  // walk/talk/eat/punch/block × A/M/B, cols U/D/R/L, feet (80,376), play A,M,B,M.
+  // punchA and blockA share the guard pose. Grevv height_factor 0.955 is already baked into the sheet
+  // (walkA_down 239 px vs Diallo/Kovac 250) — do not apply a second scale.
+  // computer/kneel/weld are not on this sheet; those loops fall through to walk.
+  diallo: { "diallo-light-v1": ["walk", "talk", "eat", "punch", "block"] },
+  kovac:  { "kovac-light-v1":  ["walk", "talk", "eat", "punch", "block"] },
+  grevv:  { "grevv-light-v1":  ["walk", "talk", "eat", "punch", "block"] },
   // phase 3 roster fallbacks (own sheet -> species base sheet -> these): the generic crew sheet is T'Ren's for now, in
   // department uniform colours (tools/make-uniform-sheets.py recolours only the red shoulder panels).
   // When a species gets real art, add its sheet here (or to TINT_BASES) and map it in SPECIES_SHEETS above.
@@ -477,7 +492,12 @@ export const DIR_SCALE = { "lt-v3": {
   eat: { up: 1.034, down: 1.06, right: 1.033, left: 1.038 },
   computer: { up: 1.034, down: 1.062, right: 1.031, left: 1.035 },
   weld: { up: 1.028, down: 1.027 },
-} };
+},
+  // grevv-light-v1: talk crown is shorter than idle (walkM) at the same feet (ay 376).
+  // Sheet px to_feet: walkM up 234 / down-right-left 239; talk A/M/B mean up 224.67, down 232, right 232, left 233.67.
+  // Scale talk about the feet to match idle (no second 0.955: already baked into the sheet).
+  "grevv-light-v1": { talk: { up: 1.0415, down: 1.0302, right: 1.0302, left: 1.0228 } },
+};
 // CHAR_FRAMES[who][action][dir] = [A, M, B]; each frame also carries `img` (its sheet key).
 export const CHAR_FRAMES = {};
 for (const [who, sheets] of Object.entries(CHAR_SHEETS)) {

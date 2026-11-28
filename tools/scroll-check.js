@@ -5,7 +5,7 @@ const path = require('path');
 const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
 const OUT = path.resolve(__dirname, '..', 'shots') + '/';
 const SHOTS = process.env.SHOTS !== '0';
-const SIZES = [[360, 640], [390, 844], [844, 390]];
+const SIZES = [[360, 640], [390, 844], [844, 390], [1280, 800]];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const J = o => JSON.stringify(o);
 let fails = 0;
@@ -19,6 +19,8 @@ async function assertScroll(p, tag, name, sel, lastBtnSel, opts = {}) {
   const r = await p.evaluate(({ sel, lastBtnSel, minTap }) => {
     const el = document.querySelector(sel);
     if (!el) return { open: false };
+    // Large desktop viewports can fit the injected copy; shrink so the scroll path is still exercised.
+    if (el.scrollHeight <= el.clientHeight + 2) el.style.maxHeight = '45vh';
     const cs = getComputedStyle(el);
     const needs = el.scrollHeight > el.clientHeight + 2;
     const top0 = el.scrollTop;
@@ -260,6 +262,49 @@ async function assertScroll(p, tag, name, sel, lastBtnSel, opts = {}) {
     await assertScroll(p, tag, 'plog', '#plogPanel .card', '#plogPanel .close');
     if (SHOTS) await p.screenshot({ path: `${OUT}scroll-plog-${tag}.png` });
     await p.evaluate(() => { const P = document.getElementById('plogPanel'); if (P) P.hidden = true; });
+
+
+    // ---- LOW: drag starting on a choice scrolls and does NOT fire the choice; a plain tap still works ----
+    const Drag = await p.evaluate(async (LONG) => {
+      const m = document.getElementById('ltActChat') || document.createElement('div');
+      if (!m.id) { m.id = 'ltActChat'; m.className = 'modal'; document.body.appendChild(m); }
+      m.hidden = false;
+      const choices = Array.from({ length: 10 }, (_, i) =>
+        `<button class="holoinv" data-choice="${i}" style="min-height:44px;width:100%;text-align:left">Choice ${i + 1} — ${LONG.slice(0, 40)}</button>`).join('');
+      m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel" id="dragBody"><h3>DRAG TEST</h3>
+        <p class="mline">${LONG}${LONG}</p>
+        <div class="holoinvs" style="flex-direction:column">${choices}</div>
+      </div></div>`;
+      const body = document.getElementById('dragBody');
+      const first = body.querySelector('[data-choice="0"]');
+      let clicks = 0;
+      first.addEventListener('click', () => { clicks++; });
+      const r = first.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + Math.min(20, r.height / 2);
+      const fire = (type, yy, extra = {}) => first.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, clientX: x, clientY: yy, pointerId: 1, pointerType: 'touch', ...extra,
+      }));
+      const top0 = body.scrollTop;
+      fire('pointerdown', y);
+      fire('pointermove', y + 16);
+      fire('pointermove', y + 48);
+      body.scrollTop = top0 + 60;
+      fire('pointermove', y + 64);
+      fire('pointerup', y + 64);
+      first.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y + 64 }));
+      await new Promise(res => setTimeout(res, 20));
+      const afterDrag = clicks;
+      const scrolled = body.scrollTop > top0 + 4;
+      // plain tap
+      fire('pointerdown', y);
+      fire('pointerup', y);
+      first.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      await new Promise(res => setTimeout(res, 20));
+      return { afterDrag, afterTap: clicks, scrolled, top0, top1: body.scrollTop };
+    }, LONG);
+    ok(Drag.scrolled && Drag.afterDrag === 0, `${tag} drag-on-choice scrolls, no tap ` + J(Drag));
+    ok(Drag.afterTap === 1, `${tag} plain tap still works ` + J(Drag));
+    await p.evaluate(() => { const m = document.getElementById('ltActChat'); if (m) m.hidden = true; });
 
     await ctx.close();
   }

@@ -34,7 +34,7 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
       window.__noSave = true; __T.PACE_RT.sessionT = 1e6; G.prog.rank = 2;
     });
 
-    // ---- Flags OFF + no phaser asset requests ----
+    // ---- Flags: crewSparArt ON, phaserArt ON; hale spar sheet not staged ----
     const F = await p.evaluate(async () => {
       const { PROG } = await import('/js/progression.js');
       const LA = await import('/js/lt-act.js');
@@ -45,7 +45,7 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
         guestWho: LA.guestSparWho('hale'),
       };
     });
-    ok(!F.crewSparArt && !F.phaserArt && F.guestWho === null, `${tag} flags OFF ` + J(F));
+    ok(F.crewSparArt && F.phaserArt && F.guestWho === null, `${tag} crewSparArt/phaserArt ON, missing spar falls back ` + J(F));
     ok(F.muzzle && F.muzzle[0] === 72 && F.sheet === 'lt-phaser-v1', `${tag} PHASER_SHEET muzzle contract ` + J({ muzzle: F.muzzle }));
 
     // ---- LIVE phaser UI: countdown drops, tap hits, end card, XP once ----
@@ -106,7 +106,117 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
     ok(/DONE/i.test(Live.endTitle) && /Phaser range|hit/i.test(Live.endBody) && Live.hasDone,
       `${tag} end card shows ` + J({ endTitle: Live.endTitle, endBody: Live.endBody }));
     ok(Live.closed && Live.paidOnce && Live.xpStable, `${tag} XP paid once + Done closes ` + J(Live));
-    if (SHOTS) await p.screenshot({ path: `${OUT}phaser-range-${tag}.png` });
+
+    // ---- mid-fire: draw→aim→fire, deck-muzzle beam, hit text, toast vs LEAVE RANGE ----
+    const Fire = await p.evaluate(async () => {
+      const LA = await import('/js/lt-act.js'), H = await import('/js/ui/lt-act.js'), G = __T.G;
+      const { toast } = await import('/js/bus.js');
+      const { PHASER_SHEET, DW, DH, FIG_H, LT2_STAND_H } = await import('/js/data.js');
+      const { cam, deckWorldToClient, drawDeck } = await import('/js/render/deck.js');
+      G.lt.deck = 'gym'; G.lt.lift = null; G.lt.x = 0.45; G.lt.y = 0.55; G.lt.dir = 'up';
+      LA.A().phaser = { d: '', n: 0 }; LA.A().session = null;
+      const cv = document.getElementById('deck');
+      if (cv && cam) { cam.snap = true; try { drawDeck(cv.getContext('2d'), 0, 0); } catch (e) {} }
+      H.openPhaser();
+      const pose0 = LA.A().session && LA.A().session.pose;
+      const note0 = document.getElementById('phaserNote')?.textContent || '';
+      for (let i = 0; i < 3; i++) LA.tickPhaserRange(0.05);
+      const poseEarly = LA.A().session && LA.A().session.pose;
+      while ((LA.A().session?.t || 0) < 0.6) LA.tickPhaserRange(0.05);
+      H.refreshLtAct();
+      const poseAim = LA.A().session && LA.A().session.pose;
+      const s = LA.A().session;
+      if (s) { s.target = { x: 68, y: 32, born: s.t || 0 }; s.art = true; }
+      H.refreshLtAct();
+      toast('New quarters', 'info');
+      const leave = document.querySelector('#ltActChat [data-ltact-dismiss]');
+      const leaveR = leave && leave.getBoundingClientRect();
+      const toastRs = [...document.querySelectorAll('#toasts .toast')].map(t => t.getBoundingClientRect());
+      const overlaps = (a, b) => !!(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+      const toastOverlap = !!(leaveR && toastRs.some(t => t.width && overlaps(t, leaveR)));
+      const rangeClass = document.body.classList.contains('phaser-range');
+      const btn = document.querySelector('#phaserArena .phaser-tgt');
+      if (btn) btn.click();
+      await new Promise(r => setTimeout(r, 80));
+      const poseFire = LA.A().session && LA.A().session.pose;
+      const note1 = document.getElementById('phaserNote')?.textContent || '';
+      const beam = document.querySelector('#phaserFxLayer .phaser-beam') || document.querySelector('.phaser-beam');
+      const hit = document.querySelector('#phaserFxLayer .phaser-hit') || document.querySelector('.phaser-hit');
+      const L = G.lt;
+      const dir = L.dir || 'down';
+      const m = PHASER_SHEET.muzzle_px[dir];
+      const C = PHASER_SHEET.cell;
+      const sc = FIG_H / LT2_STAND_H;
+      const expect = deckWorldToClient(L.x * DW + (m[0] - C.ax) * sc, L.y * DH + (m[1] - C.ay) * sc);
+      const ox = beam ? +beam.dataset.ox : NaN, oy = beam ? +beam.dataset.oy : NaN;
+      const dist = (beam && Number.isFinite(ox)) ? Math.hypot(ox - expect.x, oy - expect.y) : 999;
+      const arena = document.getElementById('phaserArena');
+      const ar = arena && arena.getBoundingClientRect();
+      const inArena = !!(ar && Number.isFinite(ox) && ox >= ar.left && ox <= ar.right && oy >= ar.top && oy <= ar.bottom);
+      return {
+        pose0, poseEarly, poseAim, poseFire,
+        beam: !!beam, hit: !!hit, dist, inArena, dir, expect, origin: { x: ox, y: oy },
+        note0, note1, toastOverlap, rangeClass,
+      };
+    });
+    ok(Fire.pose0 === 'draw' && Fire.poseEarly === 'draw' && Fire.poseAim === 'aim' && Fire.poseFire === 'fire',
+      `${tag} draw comes before aim, then fire ` + J({ pose0: Fire.pose0, early: Fire.poseEarly, aim: Fire.poseAim, fire: Fire.poseFire }));
+    ok(Fire.beam && Fire.hit && Fire.dist <= 6 && !Fire.inArena,
+      `${tag} beam origin at deck Lt muzzle ` + J({ dist: Fire.dist, inArena: Fire.inArena, dir: Fire.dir, origin: Fire.origin, expect: Fire.expect }));
+    ok(Fire.rangeClass && Fire.toastOverlap === false,
+      `${tag} toast does not overlap LEAVE RANGE ` + J({ rangeClass: Fire.rangeClass, toastOverlap: Fire.toastOverlap }));
+    ok(/0 hits/.test(Fire.note0) && /1 hit(?!s)/.test(Fire.note1),
+      `${tag} hit text 0 hits / 1 hit ` + J({ note0: Fire.note0, note1: Fire.note1 }));
+    if (SHOTS) {
+      // Re-flash so the beam is still on screen for the shot
+      await p.evaluate(async () => {
+        const LA = await import('/js/lt-act.js'), H = await import('/js/ui/lt-act.js');
+        const s = LA.A().session;
+        if (s && s.phase === 'range') {
+          s.target = { x: 68, y: 32, born: s.t || 0 };
+          H.refreshLtAct();
+          const btn = document.querySelector('#phaserArena .phaser-tgt');
+          if (btn) btn.click();
+        }
+        await new Promise(r => setTimeout(r, 60));
+      });
+      await p.screenshot({ path: `${OUT}phaser-emitter-${tag}.png` });
+      await p.screenshot({ path: `${OUT}phaser-art-on-${tag}.png` });
+    }
+    await p.evaluate(async () => {
+      const LA = await import('/js/lt-act.js');
+      if (LA.A().session) { LA.A().session.phase = 'done'; LA.A().session = null; }
+      const m = document.getElementById('ltActChat'); if (m) m.hidden = true;
+    });
+
+    // ---- away listening-post 'Stun the node' beat ----
+    const Away = await p.evaluate(async () => {
+      const LA = await import('/js/lt-act.js'), H = await import('/js/ui/lt-act.js'), G = __T.G;
+      const today = (await import('/js/progression.js')).localDate();
+      G.sp.location = 'ds9'; G.sp.travel = null; G.sp.battle = null; G.sp.alert = null;
+      LA.A().away = { d: today, n: 0, invite: { rolls: { hale: true }, nos: 0, guest: 'hale' }, mission: null };
+      LA.A().session = null;
+      const start = LA.startAway('listen');
+      const a0 = LA.answerAway(0); // first beat → stun node
+      H.refreshLtAct();
+      const stun = document.querySelector('#ltActChat [data-phaser-fx]');
+      if (stun) stun.click();
+      await new Promise(r => setTimeout(r, 90));
+      return {
+        startOk: !!(start && start.ok),
+        art: start && start.art,
+        hasStun: !!stun,
+        beam: !!document.querySelector('#ltActChat .phaser-beam'),
+        hit: !!document.querySelector('#ltActChat .phaser-hit'),
+      };
+    });
+    ok(Away.startOk && Away.hasStun && Away.beam && Away.hit,
+      `${tag} away stun-node FX ` + J(Away));
+    if (SHOTS) await p.screenshot({ path: `${OUT}phaser-art-on-away-${tag}.png` });
+    await p.evaluate(async () => {
+      const LA = await import('/js/lt-act.js'); LA.A().session = null;
+      const m = document.getElementById('ltActChat'); if (m) m.hidden = true;
+    });
 
     // ---- sparArt ON must NOT request story/true.webp ----
     const Spar = await p.evaluate(async () => {
@@ -116,6 +226,8 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
       G.lt.deck = 'gym'; G.lt.lift = null;
       LA.A().spar = { d: '', n: 0, invite: { rolls: { hale: true }, nos: 0, guest: 'hale' } };
       LA.A().session = null;
+      const chat = document.getElementById('ltActChat');
+      if (chat) { chat.innerHTML = ''; chat.hidden = true; }
       const r = LA.startSpar('hale');
       if (r && r.approaching) {
         LA.A().session.phase = 'chat'; LA.A().session.mode = 'near'; LA.A().session.art = true;
@@ -123,7 +235,7 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
       }
       H.refreshLtAct();
       const v = LA.sparView();
-      const still = document.querySelector('#ltActChat .ltact-still');
+      const still = document.querySelector('#ltActChat:not([hidden]) .ltact-still');
       const img = still && still.querySelector('img');
       return {
         artField: v && v.art, sparArt: v && v.sparArt, hasStill: !!still,
@@ -137,9 +249,21 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
     // restore sparArt (was already true in PROG defaults for Wave C — leave true)
     if (SHOTS) await p.screenshot({ path: `${OUT}spar-crew-pin-${tag}.png` });
 
-    // ---- shipped: no lt-phaser / fx-phaser requests with flag OFF ----
-    const phaserReqs = reqs.filter(u => /lt-phaser|fx-phaser/.test(u) && !/shots\/_phaser-preview/.test(u));
-    ok(phaserReqs.length === 0, `${tag} no shipped phaser asset requests ` + J(phaserReqs));
+    // ---- shipped phaser assets requested from assets/ and must 200 ----
+    const phaserReqs = reqs.filter(u => /\/assets\/(lt-phaser-v1\.webp|fx-phaser-beam\.png|fx-phaser-hit\.png)/.test(u));
+    ok(phaserReqs.length >= 3, `${tag} shipped phaser assets requested ` + J(phaserReqs));
+    const Loaded = await p.evaluate(async () => {
+      const { IMG } = await import('/js/assets.js');
+      const { PHASER_SHEET } = await import('/js/data.js');
+      const LA = await import('/js/lt-act.js');
+      return {
+        sheet: !!(IMG[PHASER_SHEET.img] && IMG[PHASER_SHEET.img].width === 640),
+        beam: !!(IMG[PHASER_SHEET.beam] && IMG[PHASER_SHEET.beam].width === 512),
+        hit: !!(IMG[PHASER_SHEET.hit] && IMG[PHASER_SHEET.hit].width === 288),
+        framed: LA.ensureLtPhaserFrames(),
+      };
+    });
+    ok(Loaded.sheet && Loaded.beam && Loaded.hit && Loaded.framed, `${tag} phaser art loaded ` + J(Loaded));
 
     // LOWs smoke (quest pill + away abort) — keep brief
     const Low = await p.evaluate(async () => {
@@ -166,78 +290,7 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
     await ctx.close();
   }
 
-  // ---- Dev preview: force flag ON, load temp shots/_phaser-preview into IMG ----
-  {
-    const tag = 'preview';
-    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-    await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
-    const p = await ctx.newPage();
-    const prevReqs = [];
-    p.on('request', r => { if (/lt-phaser|fx-phaser/.test(r.url())) prevReqs.push(r.url()); });
-    p.on('console', m => { if (m.type() === 'error') { net.console++; net.errs.push('prev:' + m.text()); } });
-    p.on('pageerror', e => { net.console++; net.errs.push('prev:' + e.message); });
-    await p.goto(BASE + '?reset=1');
-    await p.waitForFunction(() => window.__T && document.querySelector('#loading')?.classList.contains('done'), null, { timeout: 60000 });
-    const Prev = await p.evaluate(async () => {
-      const { PROG } = await import('/js/progression.js');
-      const { IMG } = await import('/js/assets.js');
-      const { PHASER_SHEET } = await import('/js/data.js');
-      const LA = await import('/js/lt-act.js');
-      const H = await import('/js/ui/lt-act.js');
-      const G = __T.G;
-      G.prog.story = { pilot: { done: true } }; G.prog.background = 'none'; G.prog.bgDone = true;
-      window.__noSave = true; __T.PACE_RT.sessionT = 1e6;
-      G.ship.nextFault = 1e9; G.sp.cap.decideT = 1e9; G.sp.battle = null; G.sp.alert = null;
-      // Load preview copies (served from shots/_phaser-preview — NOT assets/)
-      const load = (key, url) => new Promise((res, rej) => {
-        const i = new Image(); i.onload = () => { IMG[key] = i; res(true); }; i.onerror = () => res(false); i.src = url;
-      });
-      const base = 'shots/_phaser-preview/';
-      const okSheet = await load(PHASER_SHEET.img, base + 'lt-phaser-v1.webp');
-      const okBeam = await load(PHASER_SHEET.beam, base + 'fx-phaser-beam.png');
-      const okHit = await load(PHASER_SHEET.hit, base + 'fx-phaser-hit.png');
-      PROG.ltAct.phaserArt = true;
-      const framed = LA.ensureLtPhaserFrames();
-      const muzzle = LA.phaserMuzzle('right');
-      G.lt.deck = 'gym'; G.lt.lift = null; G.lt.dir = 'right';
-      LA.A().phaser = { d: '', n: 0 }; LA.A().session = null;
-      H.openPhaser();
-      // force a target + hit to flash beam
-      const s = LA.A().session;
-      if (s) { s.target = { x: 70, y: 35, born: s.t || 0 }; s.art = true; }
-      H.refreshLtAct();
-      const btn = document.querySelector('#phaserArena .phaser-tgt');
-      if (btn) btn.click();
-      await new Promise(r => setTimeout(r, 100));
-      const hasLt = !!document.querySelector('#phaserArena .phaser-lt');
-      const fr = LA.A().session; // may still be range
-      return {
-        okSheet, okBeam, okHit, framed, muzzle, hasLt, phaserArt: LA.phaserArtOn(),
-        frames: !!(window.__T && (await import('/js/data.js')).CHAR_FRAMES.lt.phaser),
-      };
-    });
-    ok(Prev.okSheet && Prev.okBeam && Prev.okHit && Prev.framed && Prev.phaserArt,
-      `preview assets loaded + frames ` + J(Prev));
-    ok(Prev.muzzle && Prev.muzzle.x === 153, `preview muzzle right ` + J(Prev.muzzle));
-    // Preview may request shots/_phaser-preview paths — that is OK; must not hit assets/lt-phaser
-    const assetLeak = prevReqs.filter(u => /\/assets\/(lt-phaser|fx-phaser)/.test(u));
-    ok(assetLeak.length === 0, `preview no assets/ leak ` + J(assetLeak));
-    if (SHOTS) {
-      await p.screenshot({ path: `${OUT}phaser-art-preview-390x844.png` });
-      // landscape + desktop
-      await p.setViewportSize({ width: 844, height: 390 });
-      await sleep(200);
-      await p.screenshot({ path: `${OUT}phaser-art-preview-844x390.png` });
-      await p.setViewportSize({ width: 1280, height: 800 });
-      await sleep(200);
-      await p.screenshot({ path: `${OUT}phaser-art-preview-1280x800.png` });
-    }
-    // Restore flag OFF for cleanliness
-    await p.evaluate(async () => { const { PROG } = await import('/js/progression.js'); PROG.ltAct.phaserArt = false; });
-    await ctx.close();
-  }
-
-  console.log(fails ? `FAILS ${fails}` : `PASS · phaser-check · 3 sizes + preview`);
+  console.log(fails ? `FAILS ${fails}` : `PASS · phaser-check · 3 sizes`);
   console.log(`NETWATCH console=${net.console} failed=${net.failed}`, J(net.errs.slice(0, 8)));
   await b.close();
   process.exit(fails || net.console || net.failed ? 1 : 0);

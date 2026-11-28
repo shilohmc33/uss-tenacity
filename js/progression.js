@@ -330,14 +330,14 @@ export const PROG = {
   },
   // ---- Lt activities (Waves A–D): Wave C art batch 1 + gym ON (Shiloh approved) ----
   ltAct: {
-    questsArt: false,   // Wave A: unique quest stills
+    questsArt: false,   // Wave A: unique quest stills — none staged 2026-11-28
     decorArt: true,     // Wave C: art batch 1 approved — catalogue + large/window slots
     sparArt: true,      // Wave C: lt-spar-v1 sheet approved
     gymRoom: true,      // Wave C: deck_gym_v1 approved — spar on mat
-    awayArt: false,     // Wave D: brand-new away-mission stills (OFF — reuse existing)
-    ds9Art: false,      // Wave D: temple/habitat stills (OFF — reuse promenade/Quark)
-    crewSparArt: false, // Crew spar sheets (punch/block); OFF — idle/talk stand-in
-    phaserArt: false,   // Lt/crew shoot poses + beam/target sprites; OFF — line beam + canvas targets
+    awayArt: true,      // ON: use artNew when the still is staged; else reuse (no 404)
+    ds9Art: true,       // ON: use artNew when staged (story_temple not yet delivered)
+    crewSparArt: true,  // ON: use CREW_SPAR_SHEETS when IMG is loaded; else idle/talk fallback
+    phaserArt: true,    // Lt phaser sheet + beam/hit (Shiloh approved 2026-11-28); gym range + away "Stun the node"
   },
   // ---- phase 5: promotion boards. Near a rank threshold (readiness 100, early call-up or the Lt guarantee) the board sits
   // instead of a silent promotion: Okafor chairs the engineering-track boards, T'Ren the command one. The board never

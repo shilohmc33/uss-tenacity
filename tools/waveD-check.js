@@ -42,8 +42,8 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
         everDS9: !!LA.A().everDS9,
       };
     });
-    ok(!G0.awayArt && !G0.ds9Art && !G0.awayArtOn && !G0.ds9ArtOn,
-      `${tag} gates OFF (awayArt/ds9Art) ` + J(G0));
+    ok(G0.awayArt && G0.ds9Art && G0.awayArtOn && G0.ds9ArtOn,
+      `${tag} gates ON (awayArt/ds9Art; new stills used only if staged) ` + J(G0));
 
     // ---- Dock DS9: everDS9 + shore grant path ----
     const D = await p.evaluate(async () => {
@@ -98,7 +98,7 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
     ok(S.artIsReuse || S.art === 'story_quarks', `${tag} shore art REUSE quarks ` + J({ art: S.art }));
     if (SHOTS) await p.screenshot({ path: `${OUT}waveD-shore-quark-${tag}.png` });
 
-    // ---- Temple uses promenade stand-in while ds9Art OFF ----
+    // ---- Temple uses promenade stand-in until story_temple is staged ----
     const T = await p.evaluate(async () => {
       const LA = await import('/js/lt-act.js'), CC = await import('/js/crewcare.js'), G = __T.G;
       // New visit: clear visitDone, re-grant
@@ -112,8 +112,8 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
       for (let i = 0; i < 5; i++) { const v = LA.shoreView(); if (!v || v.end) { LA.answerShore(0); break; } LA.answerShore(0); }
       return { key, startOk: !!r.ok, ds9: LA.ds9ArtOn() };
     });
-    ok(T.startOk && T.key === 'story_promenade' && !T.ds9,
-      `${tag} temple stand-in promenade while ds9Art OFF ` + J(T));
+    ok(T.startOk && T.key === 'story_promenade',
+      `${tag} temple stand-in promenade (story_temple not staged) ` + J(T));
 
     // ---- Away mission present-only, not while traveling ----
     const A1 = await p.evaluate(async () => {
@@ -140,8 +140,8 @@ const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else conso
       };
     });
     ok(!!A1.whyTravel && !A1.whyDock, `${tag} away blocked in travel, ok docked ` + J({ whyTravel: A1.whyTravel, whyDock: A1.whyDock }));
-    ok(A1.startOk && A1.done && A1.n >= 1 && A1.left === 0 && !A1.awayArt,
-      `${tag} away listen completes 1/day art gated ` + J(A1));
+    ok(A1.startOk && A1.done && A1.n >= 1 && A1.left === 0,
+      `${tag} away listen completes 1/day ` + J(A1));
     ok(A1.art === 'story_generic_space', `${tag} away art REUSE generic_space ` + J({ art: A1.art }));
     // Away abort when ship goes under way mid-mission
     const AB = await p.evaluate(async () => {

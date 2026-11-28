@@ -35,6 +35,7 @@ import { rollAway } from "./away.js";
 import { badClock, clockCheck, clockHooks, resyncAwayS, resyncCardDue, markResyncCard } from "./clock.js";   // R2 / B1: bad-clock (re-sync) mode and its acceptance
 import * as VG from "./vignettes.js";   // Oct 26 D: the ambient vignette lane   // Oct 26 B: away happenings (small XP on return)   // E1 story events; the overlay (ui/story.js) registers on import
 import "./ui/story.js";
+import "./ui/scroll-guard.js";  // LOW: drag-on-choice is not a tap
 import { settleInflightTorps } from "./battle.js";
 bindCrewTalk(CT); CT.readyTalk();   // Oct 27: opinion-gated crew lines + speaker presence
 

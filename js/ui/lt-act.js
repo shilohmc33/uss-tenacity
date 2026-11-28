@@ -3,9 +3,24 @@ import { G } from "../state.js";
 import { toast } from "../bus.js";
 import * as LA from "../lt-act.js";
 import { sendUse, rideLiftTo } from "../crew.js";
-import { DECKS } from "../data.js";
+import { DECKS, PHASER_SHEET, DW, DH, FIG_H, LT2_STAND_H, CHAR_FRAMES } from "../data.js";
+import { IMG } from "../assets.js";
+import { cam, deckWorldToClient, drawDeck } from "../render/deck.js";
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const hitNote = (hits, miss) => {
+  const h = hits | 0, m = miss | 0;
+  return `Tap targets. Stun setting. ${h} hit${h === 1 ? "" : "s"} · ${m} miss${m === 1 ? "" : "es"}.`;
+};
+function syncPhaserRangeClass() {
+  const s = LA.A().session;
+  const on = !!(s && s.kind === "phaser" && s.phase === "range");
+  document.body.classList.toggle("phaser-range", on);
+  if (!on) {
+    const layer = document.getElementById("phaserFxLayer");
+    if (layer) { try { layer.remove(); } catch (e) {} }
+  }
+}
 
 function modal(id) {
   let m = document.getElementById(id);
@@ -15,6 +30,7 @@ function modal(id) {
 
 function closeAll() {
   for (const id of ["ltActPanel", "ltActChat"]) { const m = document.getElementById(id); if (m) m.hidden = true; }
+  syncPhaserRangeClass();
 }
 
 function goTable() {
@@ -98,7 +114,7 @@ function renderChat() {
     m.hidden = true; return;
   }
   const tag = v.mode === "comm" ? "📶 " : "";
-  const choices = (v.choices || []).map(c => `<button class="holoinv" data-ltact-ans="${c.j}" style="min-height:44px;width:100%;text-align:left">${esc(c.text)}</button>`).join("");
+  const choices = (v.choices || []).map(c => `<button class="holoinv" data-ltact-ans="${c.j}"${c.phaser ? " data-phaser-fx=\"1\"" : ""} style="min-height:44px;width:100%;text-align:left">${esc(c.text)}</button>`).join("");
   const endBtn = v.end ? `<button class="close" data-ltact-ans="0" style="min-height:44px">Done</button>` : "";
   const artKey = (typeof v.art === "string" && v.art) ? v.art : null;
   const art = artKey ? `<div class="ltact-still" data-art="${esc(artKey)}"><img alt="" src="assets/story/${esc(artKey)}.webp" onerror="this.parentNode.classList.add('none')"></div>` : "";
@@ -280,14 +296,25 @@ function renderPhaser() {
   const v = LA.phaserView();
   if (!v) { m.hidden = true; return; }
   if (v.end) {
+    syncPhaserRangeClass();
     m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3>PHASER RANGE · DONE</h3>
       <p class="mline">${esc(v.q)}</p></div>
       <div class="holofoot"><button class="close" data-ltact-phaser-done="1" style="min-height:44px">Done</button></div></div>`;
     m.hidden = false; return;
   }
+  syncPhaserRangeClass();
+  // Keep live beam/hit overlays; only patch the countdown when FX is playing
+  if ((m.querySelector(".phaser-beam, .phaser-hit") || document.querySelector("#phaserFxLayer .phaser-beam, #phaserFxLayer .phaser-hit"))
+      && m.querySelector("#phaserArena") && !m.hidden) {
+    const tEl = document.getElementById("phaserTitle");
+    const nEl = document.getElementById("phaserNote");
+    if (tEl) tEl.textContent = `PHASER RANGE · ${v.left | 0}s`;
+    if (nEl) nEl.textContent = hitNote(v.hits, v.miss);
+    return;
+  }
   // Rebuild body each refresh so countdown + target move; keep structure stable for taps
   m.innerHTML = `<div class="card holocard ltactcard"><div class="holobody scrollpanel"><h3 id="phaserTitle">PHASER RANGE · ${v.left | 0}s</h3>
-    <p class="cnote" id="phaserNote">Tap targets. Stun setting. ${v.hits | 0} hits · ${v.miss | 0} miss.</p>
+    <p class="cnote" id="phaserNote">${hitNote(v.hits, v.miss)}</p>
     <div id="phaserArena" class="phaser-arena scrollpanel" style="position:relative;height:min(36vh,220px);border-radius:12px;overflow:hidden;touch-action:manipulation"></div>
   </div><div class="holofoot"><button class="close" data-ltact-dismiss="1" style="min-height:44px">LEAVE RANGE</button></div></div>`;
   m.hidden = false;
@@ -316,49 +343,169 @@ function paintPhaserArena(arena, v) {
   b.addEventListener("click", ev => {
     ev.preventDefault(); ev.stopPropagation();
     const r = LA.phaserHit();
-    if (r && r.hit) flashPhaserBeam(arena, v.target);
+    const tgt = (r && r.target) || v.target;
     renderPhaser();
+    if (r && r.hit && tgt) {
+      const a2 = document.getElementById("phaserArena") || arena;
+      flashRangeShot(a2, tgt);
+    }
   });
   arena.appendChild(b);
 }
 
-function flashPhaserBeam(arena, tgt) {
-  if (!tgt || !arena) return;
-  const beam = document.createElement("div");
-  beam.className = "phaser-beam";
-  // from bottom-centre (stand-in muzzle) to target %
-  const x0 = 50, y0 = 100, x1 = tgt.x, y1 = tgt.y;
-  const dx = x1 - x0, dy = y1 - y0;
-  const len = Math.hypot(dx, dy);
-  const ang = Math.atan2(dy, dx) * 180 / Math.PI;
-  beam.style.cssText = `position:absolute;left:${x0}%;top:${y0}%;width:${len}%;height:3px;margin:0;transform-origin:0 50%;transform:rotate(${ang}deg);background:linear-gradient(90deg,#8cf,#fff 35%,#4af8);pointer-events:none;z-index:1;opacity:1;box-shadow:0 0 8px #4af`;
-  // If preview IMG has the beam sheet, overlay it stretched (no assets/ fetch)
-  try {
-    import("../assets.js").then(({ IMG }) => import("../data.js").then(({ PHASER_SHEET }) => {
-      const im = IMG[PHASER_SHEET.beam];
-      if (!im || !im.width) return;
-      beam.style.height = "8px";
-      beam.style.background = `url(${im.src}) left center / auto 100% no-repeat`;
-    }));
-  } catch (e) {}
-  arena.appendChild(beam);
-  setTimeout(() => { try { beam.remove(); } catch (e) {} }, 180);
+function muzzleOriginPct(arena, dir = "up") {
+  const P = PHASER_SHEET, m = (P.muzzle_px && P.muzzle_px[dir]) || [80, 200], C = P.cell;
+  const w = arena.clientWidth || 1, h = arena.clientHeight || 1;
+  const scale = (h * 0.62) / C.h;
+  const feetX = w * 0.5, feetY = h - 2;
+  return {
+    x: (feetX + (m[0] - C.ax) * scale) / w * 100,
+    y: (feetY + (m[1] - C.ay) * scale) / h * 100,
+  };
 }
 
-async function drawPhaserLtPreview(canvas, pose) {
+/** Viewport-client position of the Lt's phaser emitter (feet on the deck + muzzle_px × FIG_H/refH, then camera). */
+export function ltPhaserMuzzleClient(dir) {
+  const L = G.lt; if (!L) return null;
+  const d = dir || L.dir || "down";
+  const P = PHASER_SHEET, C = P.cell || { ax: 80, ay: 376 };
+  const m = (P.muzzle_px && P.muzzle_px[d]) || [80, 200];
+  const fr = (CHAR_FRAMES && CHAR_FRAMES.lt && CHAR_FRAMES.lt.phaser && CHAR_FRAMES.lt.phaser[d] && CHAR_FRAMES.lt.phaser[d][1]) || null;
+  const refH = (fr && fr.refH) || LT2_STAND_H;
+  const sc = FIG_H / refH; // sheet px → deck-world px (camera then applies ~2× deck zoom)
+  return deckWorldToClient(L.x * DW + (m[0] - C.ax) * sc, L.y * DH + (m[1] - C.ay) * sc);
+}
+
+function targetClient(arena, tgt) {
+  if (!tgt) return null;
+  const ar = arena && arena.getBoundingClientRect();
+  if (!ar || !ar.width) return null;
+  return { x: ar.left + (tgt.x / 100) * ar.width, y: ar.top + (tgt.y / 100) * ar.height };
+}
+
+function faceLtToward(pt) {
+  const L = G.lt; if (!L || !pt) return L && L.dir;
+  const feet = deckWorldToClient(L.x * DW, L.y * DH);
+  const dx = pt.x - feet.x, dy = pt.y - feet.y;
+  L.dir = Math.abs(dx) > Math.abs(dy) ? (dx >= 0 ? "right" : "left") : (dy >= 0 ? "down" : "up");
+  return L.dir;
+}
+
+function phaserFxLayer() {
+  let el = document.getElementById("phaserFxLayer");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "phaserFxLayer";
+    el.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:54";
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function flashRangeShot(arena, tgt) {
+  const dest = targetClient(arena, tgt);
+  if (dest) faceLtToward(dest);
   try {
-    const { IMG } = await import("../assets.js");
-    const { PHASER_SHEET, CHAR_FRAMES } = await import("../data.js");
-    LA.ensureLtPhaserFrames();
-    const img = IMG[PHASER_SHEET.img]; if (!img || !img.width) return;
-    const fi = pose === "fire" ? 2 : pose === "draw" ? 0 : 1;
-    const fr = CHAR_FRAMES.lt && CHAR_FRAMES.lt.phaser && CHAR_FRAMES.lt.phaser.down && CHAR_FRAMES.lt.phaser.down[fi];
-    if (!fr) return;
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const scale = canvas.height / fr.h;
-    ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, canvas.width / 2 - fr.ax * scale, canvas.height - fr.ay * scale, fr.w * scale, fr.h * scale);
+    const cv = document.getElementById("deck");
+    if (cv && cam) { cam.snap = true; drawDeck(cv.getContext("2d"), 0, 0); }
   } catch (e) {}
+  const dir = (G.lt && G.lt.dir) || "down";
+  const origin = ltPhaserMuzzleClient(dir);
+  if (!origin || !dest) { flashPhaserShot(arena, tgt, dir); return; }
+  const layer = phaserFxLayer();
+  const dx = dest.x - origin.x, dy = dest.y - origin.y;
+  const len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  const beam = document.createElement("div");
+  beam.className = "phaser-beam";
+  beam.dataset.ox = String(origin.x); beam.dataset.oy = String(origin.y);
+  beam.dataset.tx = String(dest.x); beam.dataset.ty = String(dest.y);
+  const im = IMG[PHASER_SHEET.beam];
+  const bh = im && im.height ? Math.max(8, Math.round(im.height * 0.45)) : 10;
+  const bg = im && im.src
+    ? `url(${im.src}) left center / 100% 100% no-repeat`
+    : "linear-gradient(90deg,#8cf,#fff 35%,#4af8)";
+  beam.style.cssText = `position:absolute;left:${origin.x}px;top:${origin.y}px;width:${len}px;height:${bh}px;margin:0;transform-origin:0 50%;transform:translateY(-50%) rotate(${ang}deg);background:${bg};pointer-events:none;z-index:3;opacity:1`;
+  layer.appendChild(beam);
+  flashPhaserHitAt(layer, dest);
+  setTimeout(() => { try { beam.remove(); } catch (e) {} }, 600);
+}
+
+function flashPhaserHitAt(host, pt) {
+  const P = PHASER_SHEET.hitSize, im = IMG[PHASER_SHEET.hit];
+  const el = document.createElement("canvas");
+  el.className = "phaser-hit";
+  el.width = P.w; el.height = P.h;
+  const size = 48;
+  el.style.cssText = `position:absolute;left:${pt.x}px;top:${pt.y}px;width:${size}px;height:${size}px;margin:-${size / 2}px 0 0 -${size / 2}px;pointer-events:none;z-index:4;image-rendering:pixelated`;
+  host.appendChild(el);
+  const ctx = el.getContext("2d");
+  const fps = P.fps || 12;
+  let i = 0;
+  const tick = () => {
+    ctx.clearRect(0, 0, P.w, P.h);
+    if (im && im.width) ctx.drawImage(im, i * P.w, 0, P.w, P.h, 0, 0, P.w, P.h);
+    else { ctx.fillStyle = "#8cf"; ctx.beginPath(); ctx.arc(P.cx, P.cy, 20 + i * 8, 0, Math.PI * 2); ctx.fill(); }
+    i++;
+    if (i < (P.frames || 3)) setTimeout(tick, 1000 / fps);
+    else setTimeout(() => { try { el.remove(); } catch (e) {} }, 60);
+  };
+  tick();
+}
+
+export function flashPhaserShot(arena, tgt, dir = "up") {
+  if (!tgt || !arena) return;
+  if (getComputedStyle(arena).position === "static") arena.style.position = "relative";
+  const origin = muzzleOriginPct(arena, dir);
+  const x0 = origin.x, y0 = origin.y, x1 = tgt.x, y1 = tgt.y;
+  const dx = x1 - x0, dy = y1 - y0;
+  const lenPct = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  const w = arena.clientWidth || 1;
+  const lenPx = lenPct / 100 * w;
+  const beam = document.createElement("div");
+  beam.className = "phaser-beam";
+  const im = IMG[PHASER_SHEET.beam];
+  const bh = im && im.height ? Math.max(8, Math.round(im.height * 0.45)) : 10;
+  const bg = im && im.src
+    ? `url(${im.src}) left center / 100% 100% no-repeat`
+    : "linear-gradient(90deg,#8cf,#fff 35%,#4af8)";
+  beam.style.cssText = `position:absolute;left:${x0}%;top:${y0}%;width:${lenPct}%;height:${bh}px;margin:0;transform-origin:0 50%;transform:rotate(${ang}deg);background:${bg};pointer-events:none;z-index:3;opacity:1`;
+  arena.appendChild(beam);
+  flashPhaserHit(arena, tgt);
+  setTimeout(() => { try { beam.remove(); } catch (e) {} }, 280);
+}
+
+function flashPhaserHit(arena, tgt) {
+  const P = PHASER_SHEET.hitSize, im = IMG[PHASER_SHEET.hit];
+  const el = document.createElement("canvas");
+  el.className = "phaser-hit";
+  el.width = P.w; el.height = P.h;
+  const size = 48;
+  el.style.cssText = `position:absolute;left:${tgt.x}%;top:${tgt.y}%;width:${size}px;height:${size}px;margin:-${size / 2}px 0 0 -${size / 2}px;pointer-events:none;z-index:4;image-rendering:pixelated`;
+  arena.appendChild(el);
+  const ctx = el.getContext("2d");
+  const fps = P.fps || 12;
+  let i = 0;
+  const tick = () => {
+    ctx.clearRect(0, 0, P.w, P.h);
+    if (im && im.width) ctx.drawImage(im, i * P.w, 0, P.w, P.h, 0, 0, P.w, P.h);
+    else { ctx.fillStyle = "#8cf"; ctx.beginPath(); ctx.arc(P.cx, P.cy, 20 + i * 8, 0, Math.PI * 2); ctx.fill(); }
+    i++;
+    if (i < (P.frames || 3)) setTimeout(tick, 1000 / fps);
+    else setTimeout(() => { try { el.remove(); } catch (e) {} }, 60);
+  };
+  tick();
+}
+
+export function playAwayPhaserFx(host, done) {
+  if (!host) { if (done) done(); return; }
+  const layer = document.createElement("div");
+  layer.className = "phaser-fx-layer";
+  layer.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden;border-radius:inherit";
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  host.appendChild(layer);
+  flashPhaserShot(layer, { x: 72, y: 26 }, "up");
+  setTimeout(() => { try { layer.remove(); } catch (e) {} if (done) done(); }, 340);
 }
 
 // Wire live refresh from sim tick
@@ -512,6 +659,18 @@ function act(e) {
       const r = LA.answerShore(+D.ltactAns);
       if (r && r.done) { closeAll(); toast("Shore evening done", "good"); } else refreshLtAct();
     } else if (s && s.kind === "away") {
+      const fxBtn = e.target.closest("[data-phaser-fx]");
+      if (fxBtn && LA.phaserArtOn() && !s._fxLock) {
+        s._fxLock = true;
+        const host = document.querySelector("#ltActChat .ltactcard") || document.getElementById("ltActChat");
+        playAwayPhaserFx(host, () => {
+          s._fxLock = false;
+          const r = LA.answerAway(+D.ltactAns);
+          if (r && r.ok === false) toast(r.why, "warn");
+          else if (r && r.done) { closeAll(); toast("Away team returned", "good"); } else refreshLtAct();
+        });
+        return;
+      }
       const r = LA.answerAway(+D.ltactAns);
       if (r && r.ok === false) toast(r.why, "warn");
       else if (r && r.done) { closeAll(); toast("Away team returned", "good"); } else refreshLtAct();

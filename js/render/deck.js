@@ -65,6 +65,15 @@ export function setZoom(z, ax, ay) {
   }
 }
 export function screenToDeck(sx, sy) { return [(cam.x + (sx - cam.w / 2) / cam.scale) / DW, (cam.y + (sy - cam.h / 2) / cam.scale) / DH]; }
+/** Deck-world px (same space as L.x*DW, L.y*DH) → viewport/client px, accounting for #deck's box. */
+export function deckWorldToClient(wx, wy) {
+  const cv = document.getElementById("deck");
+  const r = cv ? cv.getBoundingClientRect() : { left: 0, top: 0, width: cam.w, height: cam.h };
+  const sx = cam.w / 2 + (wx - cam.x) * cam.scale;
+  const sy = cam.h / 2 + (wy - cam.y) * cam.scale;
+  const kx = cam.w ? r.width / cam.w : 1, ky = cam.h ? r.height / cam.h : 1;
+  return { x: r.left + sx * kx, y: r.top + sy * ky };
+}
 export function panBy(dx, dy) { cam.x -= dx / cam.scale; cam.y -= dy / cam.scale; cam.manualT = PAN_HOLD; }
 // NEW-03: the camera may scroll past the plate edge far enough to keep the whole Lt in view (head above the top
 // edge at the Bridge lift, feet near the bottom). The margin is painted with the plate's edge colour (drawEdges).
@@ -197,7 +206,16 @@ function drawWalker(ctx, who, c, act, t, as = LT_AS) {
   const F = CHAR_FRAMES[who], tint = isTintBase(who) ? c.tint || "#c8463c" : null;
   // action loops (weld/kneel, computer, eat, talk): A, M, B, M with per-action holds and seeded rests (anim.js
   // ACTION_TIMING); every character has its own seed + tempo, so nobody works in lockstep.
-  if (act && charReady(who, act)) { drawChar2(ctx, F[act][c.dir][actionFrame(act, t, as)], px, py, 1, tint); return; }
+  if (act && charReady(who, act)) {
+    let fi = actionFrame(act, t, as);
+    if (act === "phaser") {
+      try {
+        const s = ltActA && ltActA().session;
+        fi = s && s.pose === "fire" ? 2 : s && s.pose === "draw" ? 0 : 1;
+      } catch (e) {}
+    }
+    drawChar2(ctx, F[act][c.dir][fi], px, py, 1, tint); return;
+  }
   // walk: frame advance tied to distance (walkPhase += moved / stepLen(who, dir) * PI, js/anim.js) so feet don't skate;
   // one quadrant (PI/2) per frame -> A, M, B, M = two steps per cycle. No code bob: the v3 art carries its own head
   // bob and the anchor (feet) must stay on the floor (audit C7). Idle = walk M + breathing as a 1 +/- 0.6% vertical

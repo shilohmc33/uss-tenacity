@@ -130,6 +130,8 @@ body.mode-info #p-chips .chips{gap:6px}
 }
 /* ---- BUG-08: toasts flip to the top of the stage when the Lt is in its lower half (and always in the space view) ---- */
 #toasts.top{bottom:auto;top:36px}
+/* Live phaser range: keep toasts off the LEAVE RANGE footer */
+body.phaser-range #toasts,body.phaser-range #toasts.top,body.phaser-range #toasts.side{bottom:auto!important;top:36px!important;align-items:center}
 body:has(#redBanner:not([hidden])) #toasts.top{top:84px}
 /* ---- NEW-04 / BUG-09: real landscape-phone layout (e.g. 844x390) ----
    FULL: stats column | deck stage | side column (alert, mode buttons, stations, sheet buttons); one merged LT/SHIP

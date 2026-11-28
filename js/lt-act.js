@@ -39,11 +39,18 @@ export const sparArtOn = () => !!(PROG.ltAct && PROG.ltAct.sparArt);
 export const gymRoomOn = () => !!(PROG.ltAct && PROG.ltAct.gymRoom);
 export const decorArtOn = () => !!(PROG.ltAct && PROG.ltAct.decorArt);
 export const awayArtOn = () => !!(PROG.ltAct && PROG.ltAct.awayArt);
+
+/** Staged story stills that exist in assets/story (do not request artNew keys missing from this set). */
+export const STAGED_STILLS = new Set([
+  // none of story_away_* / story_temple / quest stills are staged yet — keep reuse keys
+]);
+export const stillStaged = k => !!(k && STAGED_STILLS.has(k));
+
 export const ds9ArtOn = () => !!(PROG.ltAct && PROG.ltAct.ds9Art);
 export const crewSparArtOn = () => !!(PROG.ltAct && PROG.ltAct.crewSparArt);
 export const phaserArtOn = () => !!(PROG.ltAct && PROG.ltAct.phaserArt);
 
-/** Register lt phaser CHAR_FRAMES when IMG[lt-phaser-v1] is loaded (no IMAGES preload — flag OFF until approved). */
+/** Ensure CHAR_FRAMES.lt.phaser exists once IMG[lt-phaser-v1] is loaded (packer also builds this from CHAR_SHEETS). */
 export function ensureLtPhaserFrames() {
   const P = PHASER_SHEET; if (!P || !IMG[P.img] || !IMG[P.img].width) return false;
   const F = CHAR_FRAMES.lt || (CHAR_FRAMES.lt = {});
@@ -1613,7 +1620,7 @@ export const SHORE_PICKS = {
 
 export function shoreArtKey(pick) {
   const PICK = SHORE_PICKS[pick]; if (!PICK) return null;
-  if (PICK.artNew && ds9ArtOn()) return PICK.artNew;
+  if (PICK.artNew && ds9ArtOn() && stillStaged(PICK.artNew)) return PICK.artNew;
   return PICK.art || null;
 }
 
@@ -1775,7 +1782,7 @@ export const AWAY_MISSIONS = {
 
 export function awayArtKey(mid) {
   const M = AWAY_MISSIONS[mid]; if (!M) return null;
-  if (M.artNew && awayArtOn()) return M.artNew;
+  if (M.artNew && awayArtOn() && stillStaged(M.artNew)) return M.artNew;
   return M.art || null;
 }
 
@@ -1818,7 +1825,7 @@ export function awayView() {
   return {
     kind: "away", title: M.title, mission: s.mission, guest: s.guest, mode: s.mode || "solo", art: s.art,
     q: fill(beat.q, id), end: !!beat.end, step: s.step | 0,
-    choices: (beat.choices || []).map((c, j) => ({ j, text: c.t, op: c.op, style: c.style, costR: c.costR || 0 })),
+    choices: (beat.choices || []).map((c, j) => ({ j, text: c.t, op: c.op, style: c.style, costR: c.costR || 0, phaser: !!c.phaser })),
   };
 }
 
@@ -1833,7 +1840,7 @@ export function answerAway(j) {
   if (s.guest && ch.op) nudge(s.guest, ch.op, "away-beat", true);
   if (ch.style === "bold") s.bold = (s.bold | 0) + 1;
   if (ch.style === "care") s.care = (s.care | 0) + 1;
-  if (ch.phaser) { s.phaserTap = (s.phaserTap | 0) + 1; toast("Phaser · stun — clean hit", "info"); }
+  if (ch.phaser) { s.phaserTap = (s.phaserTap | 0) + 1; if (!phaserArtOn()) toast("Phaser · stun — clean hit", "info"); }
   s.step = (s.step | 0) + 1;
   if (M.beats[s.step] && M.beats[s.step].end) {
     if (s.guest && M.beats[s.step].op) nudge(s.guest, M.beats[s.step].op, "away-beat", true);
@@ -1890,6 +1897,10 @@ export function crewSparAsset(id) {
 /** Ensure CHAR_FRAMES["spar:"+asset] exists when IMG is loaded; return who key or null. */
 export function ensureCrewSparFrames(asset) {
   if (!asset || !IMG[asset] || !IMG[asset].width) return null;
+  // Light crew sheets already pack punch/block at rows 9–14; reuse those frames (no lt-spar x-shift).
+  for (const [cid, sheets] of Object.entries(CHAR_SHEETS)) {
+    if (sheets[asset] && CHAR_FRAMES[cid] && CHAR_FRAMES[cid].punch) return cid;
+  }
   const who = "spar:" + asset;
   if (CHAR_FRAMES[who] && CHAR_FRAMES[who].punch) return who;
   const C = LT2_CELL;
@@ -1951,7 +1962,7 @@ export function startPhaserRange() {
   const artOn = phaserArtOn() && ensureLtPhaserFrames();
   A().session = {
     kind: "phaser", phase: "range", t: 0, dur: 25, hits: 0, miss: 0,
-    target: randTarget(), art: artOn, nextAt: 0.6, pose: "aim", xpPaid: 0,
+    target: randTarget(), art: artOn, nextAt: 0.6, pose: artOn ? "draw" : "aim", poseUntil: artOn ? 0.55 : null, xpPaid: 0,
   };
   if (A().session.target) A().session.target.born = 0;
   // no start toast — panel subtitle covers it (toast was covering the HUD)
@@ -1968,7 +1979,7 @@ export function tickPhaserRange(dt) {
   if (G.sp && (G.sp.battle || G.sp.alert)) { finishPhaser(true); return; }
   s.t = (s.t || 0) + dt;
   if (s.poseUntil != null && s.t >= s.poseUntil) { s.pose = "aim"; s.poseUntil = null; }
-  if (!s.pose) s.pose = "aim";
+  if (!s.pose) s.pose = s.art ? "draw" : "aim";
   if (s.t >= s.dur) { finishPhaser(false); return; }
   // expire missed target
   if (s.target && s.t - (s.target.born || 0) > 1.8) {
