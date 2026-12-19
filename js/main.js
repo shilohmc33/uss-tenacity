@@ -40,8 +40,48 @@ import { settleInflightTorps } from "./battle.js";
 bindCrewTalk(CT); CT.readyTalk();   // Oct 27: opinion-gated crew lines + speaker presence
 
 const $ = s => document.querySelector(s);
-const deckCv = $("#deck"), spaceCv = $("#space"), dctx = deckCv.getContext("2d"), sctx = spaceCv.getContext("2d");
+const deckCv = $("#deck"), spaceCv = $("#space"), space3dCv = $("#space3d"), dctx = deckCv.getContext("2d"), sctx = spaceCv.getContext("2d");
 export const app = { view: "deck", mode: "info", timeScale: 1, paused: false };
+// Phase 1 3D space: flag OFF by default. ?space3d=1 enables, ?space3d=0 forces off. Lazy-loads render/space3d.js (and Three.js) only when wanted.
+function space3dWanted() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("space3d") === "0") return false;
+    if (q.get("space3d") === "1") return true;
+    return !!(PROG.render3d && PROG.render3d.space);
+  } catch (e) { return false; }
+}
+let _s3d = null, _s3dFail = false, _s3dLoad = null;
+function ensureSpace3D() {
+  if (_s3dFail) return null;
+  if (_s3d) return _s3d;
+  if (!_s3dLoad) {
+    _s3dLoad = import("./render/space3d.js").then(m => {
+      const ok = m.initSpace3D(space3dCv);
+      if (!ok) { _s3dFail = true; _s3d = null; return null; }
+      _s3d = m; return m;
+    }).catch(() => { _s3dFail = true; return null; });
+  }
+  return null;
+}
+function useSpace3D() { return space3dWanted() && !_s3dFail; }
+function paintSpace(rt, dt) {
+  if (!space3dCv) { drawSpace(sctx, rt, dt); return; }
+  if (useSpace3D()) {
+    const m = ensureSpace3D();
+    if (m && m.space3dReady() && !m.space3dFailed()) {
+      space3dCv.hidden = false; spaceCv.hidden = true;
+      document.body.classList.add("space3d-on");
+      m.resizeSpace3D();
+      m.drawSpace3D(rt, dt);
+      return;
+    }
+  }
+  space3dCv.hidden = true; spaceCv.hidden = false;
+  document.body.classList.remove("space3d-on");
+  if (_s3d && _s3d.pauseSpace3D) _s3d.pauseSpace3D();
+  drawSpace(sctx, rt, dt);
+}
 const PLAY_ZOOM = 1.8, INFO_ZOOM = 1.45, LAND_ZOOM = 1.6;
 // landscape phone (NEW-04): the stage is now ~360 px tall; frame a little wider so the 2x Lt is ~1/3 of it
 const landPhone = () => matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
@@ -63,6 +103,7 @@ for (const ev of ["pointerup", "click", "keydown"]) window.addEventListener(ev, 
 function resize() {
   const st = $("#stage"), w = st.clientWidth, h = st.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const c of [deckCv, spaceCv]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  if (_s3d && _s3d.resizeSpace3D) _s3d.resizeSpace3D();
   if (cam.prefZoom != null) cam.prefZoom = modeZoom();
   cam.boost = phoneBoost();
   resizeCam(w, h);
@@ -149,7 +190,7 @@ const MAX_DT = 0.1;
 function frame(now) {
   requestAnimationFrame(frame);
   ORDER.manual = false;
-  if (TAB_RT.ro) { if (now - roDraw > 1000) { roDraw = now; try { if (app.view === "deck") drawDeck(dctx, rt, 0); else drawSpace(sctx, rt, 0); } catch (e) {} } last = now; return; }   /* P32b #4: a read-only tab still shows the deck, still, no sim */
+  if (TAB_RT.ro) { if (now - roDraw > 1000) { roDraw = now; try { if (app.view === "deck") drawDeck(dctx, rt, 0); else paintSpace(rt, 0); } catch (e) {} } last = now; return; }   /* P32b #4: a read-only tab still shows the deck, still, no sim */
   if (app.paused || ST.storyOpen()) { last = now; return; }   // P32 #1: a read-only tab runs no sim   // E1: the sim pauses while a story scene is open
   // v18 (no offline quests, approved Q1): no input for PACE.idleAfter s pauses everything behind a 'tap to resume' overlay.
   // The overlay stays up until it is tapped (or a key is pressed), so the resuming tap never lands on the deck.
@@ -160,7 +201,12 @@ function frame(now) {
   let simDt = dt * app.timeScale;
   while (simDt > 0) { const s = Math.min(0.05, simDt); stepSim(s); tickTren(s); tickAmbient(s); IN.tickBeats(s); tickLtSession(s); tickLtAct(); VG.tickVig(s); simDt -= s; }
   seenT -= dt; if (seenT <= 0 && isPresent()) { seenT = 1; if (badClock()) clockCheck(); else { G.prog.lastSeen = Date.now(); G.prog.maxSeen = Math.max(+G.prog.maxSeen || 0, G.prog.lastSeen); } }   // R2: a bad clock stores no time; v18: the last moment on watch (BACK ON WATCH)
-  if (app.view === "deck") drawDeck(dctx, rt, dt); else drawSpace(sctx, rt, dt);
+  if (app.view === "deck") {
+    document.body.classList.remove("space3d-on");
+    if (space3dCv) space3dCv.hidden = true;
+    if (_s3d && _s3d.pauseSpace3D) _s3d.pauseSpace3D();
+    drawDeck(dctx, rt, dt);
+  } else paintSpace(rt, dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.12; updateHud(); }
   saveT += dt; if (saveT > 5) { saveT = 0; saveGame(); }
 }
