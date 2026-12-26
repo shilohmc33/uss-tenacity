@@ -42,7 +42,7 @@ bindCrewTalk(CT); CT.readyTalk();   // Oct 27: opinion-gated crew lines + speake
 const $ = s => document.querySelector(s);
 const deckCv = $("#deck"), spaceCv = $("#space"), space3dCv = $("#space3d"), dctx = deckCv.getContext("2d"), sctx = spaceCv.getContext("2d");
 export const app = { view: "deck", mode: "info", timeScale: 1, paused: false };
-// Phase 1 3D space: flag OFF by default. ?space3d=1 enables, ?space3d=0 forces off. Lazy-loads render/space3d.js (and Three.js) only when wanted.
+// Phase 1 3D space: ON by default. ?space3d=0 forces 2D, ?space3d=1 forces 3D. Lazy-loads render/space3d.js (and Three.js) only when wanted.
 function space3dWanted() {
   try {
     const q = new URLSearchParams(location.search);

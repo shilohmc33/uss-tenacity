@@ -60,7 +60,7 @@ export function buildHud() {
     const el = e.target.closest(".stat"); if (!el) return;
     const s = STATS.find(x => x.k === el.dataset.stat); if (s && s.tap) sendUse(s.tap);
   });
-  $("#p-crew").insertAdjacentHTML("beforeend", `<div id="career"></div><div id="quarters"></div><div id="plogBox"></div><div id="relations"></div><div id="memoriam"></div><div id="fleet"></div><div id="favours"></div><div id="safety"></div>`);
+  $("#p-crew").insertAdjacentHTML("beforeend", `<div id="career"></div><div id="quarters"></div><div id="plogBox"></div><div id="relations"></div><div id="memoriam"></div><div id="fleet"></div><div id="favours"></div><div id="safety"></div><p class="cnote" id="modelCredits">3D ship models: octave767 (Miranda, Galor, Saber, Groumall) and Crusty Bread (Jem'Hadar Fighter, B'rel Bird-of-Prey) on Sketchfab, CC-BY.</p>`);
   $("#p-duty").insertAdjacentHTML("beforeend", `<div id="reqBox"></div>`);
   document.body.insertAdjacentHTML("beforeend", `<div id="plogPanel" class="modal" hidden><div class="card scrollpanel"><div id="plogBody"></div><button class="close" data-close="plogPanel">CLOSE</button></div></div>`);
   $("#plogPanel").addEventListener("click", plogClick);

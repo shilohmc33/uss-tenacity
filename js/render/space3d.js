@@ -233,7 +233,9 @@ function loadClassGlb(cls) {
     const loader = new GLTFLoader();
     loader.load(url, gltf => {
       const g = gltf.scene || gltf.scenes[0];
-      const len = cls === "tenacity" ? 2.85 : 2.85 * Math.max(0.55, (SHIPS[cls] && SHIPS[cls].size) || 0.7);
+      // 3D-only display scale overrides (2D sprite sizes in SHIPS stay untouched).
+      const size3d = cls === "galor" ? 0.9 : ((SHIPS[cls] && SHIPS[cls].size) || 0.7);
+      const len = cls === "tenacity" ? 2.85 : 2.85 * Math.max(0.55, size3d);
       templates.set(cls, fitShipGlb(g, len));
       resolve(templates.get(cls));
     }, undefined, () => resolve(null));
@@ -490,14 +492,14 @@ function syncShips(t, portrait) {
       x = 0; y = bob; z = 0; yaw = 0;
     } else if (side === "ally") {
       const form = slot ? (FORMATION[portrait ? "portrait" : "landscape"].ally[slot] || { cx: 0.2, cy: 0.5 }) : null;
-      if (!slot) { x = portrait ? -1.28 : -2.65; y = bob + dip; z = portrait ? 0.18 : 0.16; }
-      else { x = portrait ? -0.85 : -1.9; y = (0.5 - form.cy) * 2.4; z = (form.cx - 0.3) * 4.5; }
+      if (!slot) { x = portrait ? -2.05 : -2.65; y = (portrait ? -0.95 : 0) + bob + dip; z = portrait ? 0.18 : 0.16; }
+      else { x = portrait ? -1.75 : -1.9; y = (portrait ? -1.4 : 0) + (0.5 - form.cy) * 2.4; z = (form.cx - 0.3) * 4.5; }
       yaw = portrait ? 0.22 : 0.14;
     } else {
       const enter = B ? 1 - Math.pow(1 - (B.enterT || 1), 3) : 1;
       const form = slot ? (FORMATION[portrait ? "portrait" : "landscape"].enemy[slot] || { cx: 0.8, cy: 0.2 }) : null;
-      if (!slot) { x = (portrait ? 1.28 : 2.65) + (1 - enter) * 8; y = (portrait ? 0.2 : 0.22) + bob * 0.3; z = portrait ? -0.16 : -0.16; }
-      else { x = (portrait ? 1.7 : 2.3) + (1 - enter) * 8; y = (0.5 - form.cy) * 2.4; z = (0.7 - form.cx) * 4.5; }
+      if (!slot) { x = (portrait ? 2.2 : 2.65) + (1 - enter) * 8; y = (portrait ? 1.25 : 0.22) + bob * 0.3; z = portrait ? -0.16 : -0.16; }
+      else { x = (portrait ? 2.4 : 2.3) + (1 - enter) * 8; y = (portrait ? 1.65 : 0) + (0.5 - form.cy) * 2.4; z = (0.7 - form.cx) * 4.5; }
       yaw = Math.PI - (portrait ? 0.22 : 0.14);
     }
     rec.group.position.set(x, y, z);
@@ -559,8 +561,16 @@ export function space3dProjectedBounds() {
   for (const [id, rec] of shipCache) {
     if (!rec.group || rec.group.visible === false) continue;
     _box.setFromObject(rec.group);
+    // Include the shield bubble (same ellipsoid the shield mesh uses) so overlap checks cover it.
+    _box.getCenter(_ctr); _box.getSize(_size);
+    const hx = Math.max(_size.x, 0.4) * 1.22 * 0.5;
+    const hy = Math.max(_size.y, 0.25) * 1.55 * 0.5;
+    const hz = Math.max(_size.z, 0.4) * 1.22 * 0.5;
+    _box.min.x = Math.min(_box.min.x, _ctr.x - hx); _box.max.x = Math.max(_box.max.x, _ctr.x + hx);
+    _box.min.y = Math.min(_box.min.y, _ctr.y - hy); _box.max.y = Math.max(_box.max.y, _ctr.y + hy);
+    _box.min.z = Math.min(_box.min.z, _ctr.z - hz); _box.max.z = Math.max(_box.max.z, _ctr.z + hz);
     const f = projectBoxFrac(_box);
-    out.push({ id, cls: rec.cls, side: rec.side, self: !!rec.self, ...f });
+    out.push({ id, cls: rec.cls, side: rec.side, self: !!rec.self, shield: true, ...f });
   }
   return out;
 }
@@ -851,22 +861,39 @@ function frameCamera(t, portrait, battle, warp) {
     look.copy(ten.group.position).lerp(enemy.group.position, 0.5);
     look.y += 0.08;
     const dir = new THREE.Vector3(portrait ? -0.22 : -0.2, portrait ? 0.36 : 0.28, 1).normalize();
-    let dist = portrait ? 9.8 : 8.6;
+    let dist = portrait ? 11.4 : 8.6;
     const fov = portrait ? 44 : 38;
     camera.fov = fov;
     camera.aspect = vw / Math.max(1, vh);
     const safe = overlaySafeFrame();
-    _box.setFromObject(ten.group);
-    const boxA = _box.clone().expandByScalar(0.28);
-    _box.setFromObject(enemy.group);
-    const boxB = _box.clone().expandByScalar(0.28);
+    const shieldBox = (group) => {
+      _box.setFromObject(group);
+      _box.getCenter(_ctr); _box.getSize(_size);
+      const hx = Math.max(_size.x, 0.4) * 1.22 * 0.5;
+      const hy = Math.max(_size.y, 0.25) * 1.55 * 0.5;
+      const hz = Math.max(_size.z, 0.4) * 1.22 * 0.5;
+      const b = _box.clone();
+      b.min.x = Math.min(b.min.x, _ctr.x - hx); b.max.x = Math.max(b.max.x, _ctr.x + hx);
+      b.min.y = Math.min(b.min.y, _ctr.y - hy); b.max.y = Math.max(b.max.y, _ctr.y + hy);
+      b.min.z = Math.min(b.min.z, _ctr.z - hz); b.max.z = Math.max(b.max.z, _ctr.z + hz);
+      return b;
+    };
+    const boxA = shieldBox(ten.group);
+    const boxB = shieldBox(enemy.group);
+    const extraBoxes = [];
+    for (const rec of shipCache.values()) {
+      if (!rec.group || rec.group.visible === false) continue;
+      if (rec === ten || rec === enemy) continue;
+      extraBoxes.push(shieldBox(rec.group));
+    }
     for (let i = 0; i < 10; i++) {
       camera.position.copy(look).addScaledVector(dir, dist);
       camera.lookAt(look);
       camera.updateMatrixWorld(true);
       camera.updateProjectionMatrix();
       const ra = projectBoxFrac(boxA), rb = projectBoxFrac(boxB);
-      const ok = boxInsideSafe(ra, safe, 0.01) && boxInsideSafe(rb, safe, 0.01);
+      let ok = boxInsideSafe(ra, safe, 0.01) && boxInsideSafe(rb, safe, 0.01);
+      for (const eb of extraBoxes) if (!boxInsideSafe(projectBoxFrac(eb), safe, 0.01)) ok = false;
       if (!ok) dist *= 1.1;
       else if (i < 3) dist *= 0.98;
       else break;

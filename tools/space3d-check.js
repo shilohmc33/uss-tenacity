@@ -1,4 +1,4 @@
-// Phase 1: Three.js 3D space window. ?space3d=1 at 3 sizes; flag-off must fetch no vendor/three or .glb.
+// Phase 1: Three.js 3D space window. Default URL (3D on by default) at 3 sizes; ?space3d=0 must fall back to 2D and fetch no vendor/three or .glb.
 const { chromium } = require('playwright-core');
 const path = require('path');
 const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
@@ -29,7 +29,7 @@ const CHROME_ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'
     p.on('pageerror', e => { netOn.console++; netOn.errs.push(e.message); });
     p.on('requestfailed', r => { const f = r.failure() && r.failure().errorText; if (!/ERR_ABORTED/.test(f || '')) { netOn.failed++; netOn.errs.push('fail:' + r.url()); } });
     p.on('response', r => { if (r.status() >= 400) { netOn.failed++; bad.push(r.status() + ' ' + r.url()); netOn.errs.push(r.status() + ' ' + r.url()); } });
-    await p.goto(BASE + '?space3d=1&reset=1');
+    await p.goto(BASE + '?reset=1');   // default URL: no space3d query flag
     await p.waitForFunction(() => window.__T && document.querySelector('#loading')?.classList.contains('done'), null, { timeout: 60000 });
     await sleep(200);
     await p.evaluate(() => {
@@ -157,6 +157,13 @@ const CHROME_ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'
           ok(!overlap, `390x844 ${s.cls} clear of #${o.id} ` + J({ ship: s, hud: o }));
         }
       }
+      const ten = ships.find(s => s.self || s.cls === 'tenacity');
+      const others = ships.filter(s => s !== ten);
+      ok(!!ten && others.length > 0, '390x844 non-overlap subjects present');
+      for (const s of others) {
+        const overlap = !(s.x1 < ten.x0 || s.x0 > ten.x1 || s.y1 < ten.y0 || s.y0 > ten.y1);
+        ok(!overlap, `390x844 ${s.cls} (${s.side}) does not overlap Tenacity shield bounds ` + J({ ten, other: s }));
+      }
     }
     if (SHOTS) await p.screenshot({ path: `${OUT}space3d-combat-${tag}.png` });
     ok(bad.length === 0, `${tag} no 4xx ` + J(bad));
@@ -182,7 +189,7 @@ const CHROME_ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'
       if (/vendor\/three/.test(u)) netOff.three.push(u);
       if (/\.glb(\?|$)/.test(u)) netOff.glb.push(u);
     });
-    await p.goto(BASE + '?reset=1');
+    await p.goto(BASE + '?space3d=0&reset=1');
     await p.waitForFunction(() => window.__T && document.querySelector('#loading')?.classList.contains('done'), null, { timeout: 60000 });
     await sleep(200);
     const Off = await p.evaluate(() => {
@@ -191,6 +198,7 @@ const CHROME_ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'
       const c2 = document.getElementById('space'), c3 = document.getElementById('space3d');
       return {
         flag,
+        override: new URLSearchParams(location.search).get('space3d') === '0',
         classOn: document.body.classList.contains('space3d-on'),
         spaceHiddenAttr: !!(c2 && c2.hidden),
         spaceVis: c2 && getComputedStyle(c2).visibility,
@@ -199,14 +207,14 @@ const CHROME_ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'
       };
     });
     await sleep(400);
-    ok(!Off.flag && !Off.classOn && Off.space3dHidden && Off.space2dSize && Off.spaceVis !== 'hidden',
-      `flag OFF uses 2D space ` + J(Off));
+    ok(Off.override && !Off.classOn && Off.space3dHidden && Off.space2dSize && Off.spaceVis !== 'hidden',
+      `?space3d=0 uses 2D space ` + J(Off));
     ok(netOff.three.length === 0 && netOff.glb.length === 0,
-      `flag OFF fetches no three/glb ` + J({ three: netOff.three, glb: netOff.glb }));
+      `?space3d=0 fetches no three/glb ` + J({ three: netOff.three, glb: netOff.glb }));
     await ctx.close();
   }
 
-  console.log(fails ? `FAILS ${fails}` : `PASS · space3d-check · ${SIZES.length} sizes + flag-off`);
+  console.log(fails ? `FAILS ${fails}` : `PASS · space3d-check · ${SIZES.length} sizes (default 3D) + ?space3d=0`);
   console.log(`NETWATCH on  console=${netOn.console} failed=${netOn.failed}`, J(netOn.errs.slice(0, 8)));
   console.log(`NETWATCH off console=${netOff.console} failed=${netOff.failed}`, J(netOff.errs.slice(0, 8)));
   await b.close();
