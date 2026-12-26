@@ -108,6 +108,7 @@ export function initSpace3D(cv) {
   shipRoot = new THREE.Group(); scene.add(shipRoot);
   fxRoot = new THREE.Group(); scene.add(fxRoot);
   initSparks();
+  loadVfxTextures();
   for (const cls of Object.keys(GLB_URL)) loadClassGlb(cls);
   ready = true;
   resizeSpace3D();
@@ -169,6 +170,27 @@ function makeFxTextures() {
   };
 }
 
+// CC0 Kenney Particle Pack sprites (assets/3d/vfx/). Requested only from initSpace3D, i.e. only while 3D space is active,
+// so ?space3d=0 never touches assets/3d/vfx/. Procedural canvas textures stay as the fallback until (or if) a PNG loads.
+const VFX_NAMES = ["ring", "pulse", "glow", "flare", "muzzle", "spark", "star", "core", "smoke", "scorch"];
+const vfxState = { requested: 0, loaded: 0, failed: 0, names: [] };
+function loadVfxTextures() {
+  if (vfxState.requested) return;
+  const loader = new THREE.TextureLoader();
+  for (const n of VFX_NAMES) {
+    vfxState.requested++;
+    loader.load(`assets/3d/vfx/vfx-${n}.png`, tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      fxTex[n] = tex;
+      if (n === "spark" && sparkState) { sparkState.pts.material.map = tex; sparkState.pts.material.needsUpdate = true; }
+      vfxState.loaded++; vfxState.names.push(n);
+    }, undefined, () => { vfxState.failed++; });
+  }
+}
+export function space3dVfxStatus() { return { ...vfxState, names: vfxState.names.slice() }; }
+
 function spriteMat(map, color, opacity) {
   const m = new THREE.SpriteMaterial({
     map, color, opacity, transparent: true, blending: THREE.AdditiveBlending,
@@ -183,6 +205,22 @@ function addSprite(map, color, opacity, pos, scale) {
   s.scale.setScalar(scale);
   fxRoot.add(s);
   return s;
+}
+// Non-uniform sprite (beam glow streaks, smoke puffs) with optional roll.
+function addSpriteXY(map, color, opacity, pos, sx, sy, rot = 0, additive = true) {
+  const m = spriteMat(map, color, opacity);
+  if (!additive) m.blending = THREE.NormalBlending;
+  m.rotation = rot;
+  const s = new THREE.Sprite(m);
+  s.position.copy(pos);
+  s.scale.set(sx, sy, 1);
+  fxRoot.add(s);
+  return s;
+}
+// Screen-space angle of a world segment, for rolling streak sprites onto a beam.
+function screenAngle(a, b) {
+  _v.copy(a).project(camera); _v2.copy(b).project(camera);
+  return Math.atan2((_v2.y - _v.y) * vh, (_v2.x - _v.x) * vw);
 }
 
 function punchMaterial(m) {
@@ -455,7 +493,162 @@ function shipObject(cls) {
   return proceduralShip(cls);
 }
 
-function syncShips(t, portrait) {
+// ---- Combat maneuvering: ships circle / weave around the battle centre instead of hovering in place. ----
+const NIMBLE = new Set(["jh_fighter", "klingon_bop", "fed_saber"]);
+const maneuver = new Map();   // combatant id -> { px, py, pz, yaw, pitch, roll, init }
+let maneuverKey = null;
+const camSmooth = { ready: false, orient: "", battle: false, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+let maneuverT = 0;
+
+function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
+function angLerp(a, b, k) { return a + angDiff(b, a) * k; }
+
+const _qYaw = new THREE.Quaternion(), _qPitch = new THREE.Quaternion(), _qRoll = new THREE.Quaternion();
+const _axY = new THREE.Vector3(0, 1, 0), _axZ = new THREE.Vector3(0, 0, 1), _axX = new THREE.Vector3(1, 0, 0);
+// Bow is +X. Yaw turns the bow in the XZ plane, pitch lifts it, roll banks around the bow axis.
+function orientShip(group, yaw, pitch, roll) {
+  _qYaw.setFromAxisAngle(_axY, yaw);
+  _qPitch.setFromAxisAngle(_axZ, pitch);
+  _qRoll.setFromAxisAngle(_axX, roll);
+  group.quaternion.copy(_qYaw).multiply(_qPitch).multiply(_qRoll);
+}
+
+function shipRadius(rec) {
+  _box.setFromObject(rec.group);
+  _box.getSize(_size);
+  // hull half-extent plus the shield bubble margin
+  return 0.5 * Math.max(_size.x, _size.z, 0.6) * 1.05 + 0.28;
+}
+
+function applyManeuvers(dt, portrait, B) {
+  const key = B ? String(B.startedAt) : null;
+  if (key !== maneuverKey) { maneuver.clear(); maneuverKey = key; maneuverT = 0; }
+  if (!B) { maneuver.clear(); return; }
+  const step = Math.min(0.05, Math.max(0, dt || 0));
+  maneuverT += step;
+  const recs = [...shipCache.values()].filter(r => r.group && r.anchor);
+  if (!recs.length) return;
+  const ten = recs.find(r => r.self) || recs.find(r => r.side === "ally");
+  const foes = recs.filter(r => r.side === "enemy");
+  const lead = foes[0] || null;
+  const cx = ten && lead ? (ten.anchor.x + lead.anchor.x) * 0.5 : 0;
+  const cy = ten && lead ? (ten.anchor.y + lead.anchor.y) * 0.5 : 0;
+  const multi = recs.length > 2;
+  // Multi-ship formations are tighter (portrait especially): weave around the anchor instead of a full orbit.
+  const sweep = multi ? (portrait ? 0.0 : 0.26) : (portrait ? 0.42 : 0.52);   // slower, wider arcs
+  const enter = Math.min(1, Math.max(0, B.enterT == null ? 1 : B.enterT));
+  const blend = enter * enter * (3 - 2 * enter);
+
+  for (const rec of recs) {
+    const a = rec.anchor;
+    const nimble = NIMBLE.has(rec.cls);
+    const dead = !!(rec.combatant && rec.combatant.dead && !rec.self);
+    const sideSign = rec.side === "ally" ? 1 : -1;
+    const slot = (rec.combatant && rec.combatant.slot | 0) || 0;
+    const rate = nimble ? 0.52 : 0.36;
+    const phase = sideSign * 0.35 + slot * 0.9;
+    // Counter-phased arcs: one ship climbs while the other dives, so they weave around each other.
+    const phi = sweep * Math.sin(maneuverT * rate + slot * 0.7);
+    const vx = a.x - cx, vy = a.y - cy;
+    const c = Math.cos(phi), sn = Math.sin(phi);
+    let x = cx + vx * c - vy * sn;
+    let y = cy + vx * sn + vy * c;
+    // altitude / depth weave so passes swoop over and under
+    const weave = nimble ? 0.42 : 0.28;
+    const wfreq = nimble ? 0.85 : 0.58;
+    y += weave * Math.sin(maneuverT * wfreq + phase) * (multi ? (portrait ? 0.12 : 0.45) : 1);
+    let z = a.z + (nimble ? 0.7 : 0.46) * Math.sin(maneuverT * (nimble ? 0.7 : 0.48) + phase * 1.3) * (multi ? 0.6 : 1);
+    if (nimble && !multi) {
+      // livelier lateral sway on top of the shared orbit
+      x += 0.28 * Math.sin(maneuverT * 0.95 + phase);
+      y += 0.18 * Math.cos(maneuverT * 1.05 + phase);
+    }
+    // blend from the anchor so the opening of the fight starts from the old formation
+    x = a.x + (x - a.x) * blend;
+    y = a.y + (y - a.y) * blend;
+    z = a.z + (z - a.z) * blend;
+    if (multi && portrait) {
+      x = a.x + 0.08 * Math.sin(maneuverT * 0.9 + slot * 0.8);
+      y = a.y + 0.10 * Math.sin(maneuverT * 1.1 + slot * 0.6 + (rec.side === "ally" ? 0 : 1.2));
+      z = a.z + 0.06 * Math.cos(maneuverT * 0.8 + slot);
+    }
+    if (dead) { x = rec.group.position.x; y = rec.group.position.y; z = rec.group.position.z; }
+    rec.want = { x, y, z };
+  }
+
+  // Soft separation between every pair, using hull + shield radii.
+  const live = recs.filter(r => r.want);
+  for (let iter = 0; iter < ((multi && portrait) ? 0 : 4); iter++) {
+    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+      const A = live[i], Bc = live[j];
+      const dx = Bc.want.x - A.want.x, dy = Bc.want.y - A.want.y, dz = Bc.want.z - A.want.z;
+      const dist = Math.hypot(dx, dy, dz) || 1e-4;
+      const minD = shipRadius(A) + shipRadius(Bc);
+      if (dist < minD) {
+        const push = (minD - dist) * 0.5;
+        const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+        A.want.x -= nx * push; A.want.y -= ny * push; A.want.z -= nz * push;
+        Bc.want.x += nx * push; Bc.want.y += ny * push; Bc.want.z += nz * push;
+      }
+    }
+  }
+
+  for (const rec of live) {
+    const w = rec.want;
+    let st = maneuver.get(rec.combatant ? rec.combatant.id : rec.cls);
+    const id = rec.combatant ? rec.combatant.id : rec.cls;
+    if (!st) {
+      st = { px: w.x, py: w.y, pz: w.z, x: w.x, y: w.y, z: w.z, vx: 0, vy: 0, vz: 0, yaw: rec.baseYaw || 0, pitch: 0, roll: 0, yawRate: 0, init: false };
+      maneuver.set(id, st);
+    }
+    // Follow the path with exponential smoothing so separation nudges and bob never snap the hull.
+    const kp = st.init ? 1 - Math.exp(-step * 3.4) : 1;
+    st.x += (w.x - st.x) * kp;
+    st.y += (w.y - st.y) * kp;
+    st.z += (w.z - st.z) * kp;
+    rec.group.position.set(st.x, st.y, st.z);
+    // Heading comes from a low-passed path velocity, not raw frame deltas.
+    const ivx = step > 0 ? (w.x - st.px) / step : 0;
+    const ivy = step > 0 ? (w.y - st.py) / step : 0;
+    const ivz = step > 0 ? (w.z - st.pz) / step : 0;
+    const kv = st.init ? 1 - Math.exp(-step * 2.6) : 1;
+    st.vx += (ivx - st.vx) * kv;
+    st.vy += (ivy - st.vy) * kv;
+    st.vz += (ivz - st.vz) * kv;
+    const spd = Math.hypot(st.vx, st.vy, st.vz);
+    let yawT = st.yaw, pitchT = st.pitch;
+    if (spd > 0.04) {
+      yawT = Math.atan2(-st.vz, st.vx);
+      pitchT = Math.max(-0.22, Math.min(0.22, Math.atan2(st.vy, Math.hypot(st.vx, st.vz))));
+      if (lead && ten) {
+        const other = rec.side === "ally" ? lead : ten;
+        if (other && other.want) {
+          const ox = other.want.x - st.x, oz = other.want.z - st.z;
+          const face = Math.atan2(-oz, ox);
+          yawT = angLerp(yawT, face, 0.22);
+        }
+      }
+    }
+    const k = st.init ? 1 - Math.exp(-step * 2.8) : 1;
+    const prevYaw = st.yaw;
+    st.yaw = angLerp(st.yaw, yawT, k);
+    st.pitch = st.pitch + (pitchT - st.pitch) * k;
+    const rawRate = step > 0 ? angDiff(st.yaw, prevYaw) / step : 0;
+    st.yawRate += (rawRate - st.yawRate) * (st.init ? 1 - Math.exp(-step * 2.2) : 1);
+    const bankMax = NIMBLE.has(rec.cls) ? 0.46 : 0.30;
+    const bankT = Math.max(-bankMax, Math.min(bankMax, -st.yawRate * (NIMBLE.has(rec.cls) ? 0.38 : 0.48)));
+    st.roll = st.roll + (bankT - st.roll) * (st.init ? 1 - Math.exp(-step * 2.4) : 1);
+    st.px = w.x; st.py = w.y; st.pz = w.z; st.init = true;
+    if (multi && portrait) {
+      const bank = Math.sin(maneuverT * 0.9 + ((rec.combatant && rec.combatant.slot) | 0)) * 0.05;
+      rec.group.rotation.set(0, rec.baseYaw || 0, rec.side === "ally" ? bank : -bank * 0.5);
+    } else orientShip(rec.group, st.yaw, st.pitch, st.roll);
+    rec.yaw = st.yaw; rec.pitch = st.pitch; rec.roll = st.roll;
+    rec.world = rec.group.position;
+  }
+}
+
+function syncShips(t, portrait, dt) {
   const SP = G.sp, B = SP.battle;
   const warp = SP.travel && !SP.travelPaused;
   const allies = B && Array.isArray(B.allies) ? B.allies : [{ id: "tenacity", ship: "tenacity", slot: 0, ref: "ship" }];
@@ -463,7 +656,7 @@ function syncShips(t, portrait) {
   const seen = new Set();
   const bob = Math.sin(t * 0.9) * 0.08;
   const bank = Math.sin(t * 0.55) * (warp ? 0.12 : 0.06);
-  const dip = SP.evasiveT > 0 ? Math.sin((3 - SP.evasiveT) / 3 * Math.PI) * 0.45 : 0;
+  const dip = SP.evasiveT > 0 ? Math.sin((3 - SP.evasiveT) / 3 * Math.PI) * 0.16 : 0;
 
   const place = (c, side) => {
     const cls = c.ship || (c.ref === "ship" ? "tenacity" : "generic");
@@ -476,7 +669,7 @@ function syncShips(t, portrait) {
     if (!rec || rec.cls !== cls || (wantGlb && !rec.fromGlb)) {
       if (rec) {
         shipRoot.remove(rec.group);
-        if (rec.shield) { fxRoot.remove(rec.shield); rec.shield = null; }
+        if (rec.shield) { fxRoot.remove(rec.shield); rec.shield.geometry.dispose(); rec.shield.material.dispose(); rec.shield = null; }
       }
       const group = shipObject(cls);
       group.name = cls;
@@ -486,24 +679,37 @@ function syncShips(t, portrait) {
     }
     rec.key = key;
     const slot = c.slot | 0;
+    const multiN = B ? ((B.allies && B.allies.length) || 1) + ((B.enemies && B.enemies.length) || 0) : 1;
     rec.group.scale.setScalar(rec.baseScale * (cls === "tenacity" ? 1 : 1.28));
     let x, y, z, yaw;
     if (!B) {
       x = 0; y = bob; z = 0; yaw = 0;
     } else if (side === "ally") {
       const form = slot ? (FORMATION[portrait ? "portrait" : "landscape"].ally[slot] || { cx: 0.2, cy: 0.5 }) : null;
-      if (!slot) { x = portrait ? -2.05 : -2.65; y = (portrait ? -0.95 : 0) + bob + dip; z = portrait ? 0.18 : 0.16; }
-      else { x = portrait ? -1.75 : -1.9; y = (portrait ? -1.4 : 0) + (0.5 - form.cy) * 2.4; z = (form.cx - 0.3) * 4.5; }
+      if (!slot) { x = portrait ? (multiN > 2 ? -2.05 : -2.85) : -3.15; y = (portrait ? -0.95 : 0) + bob + dip; z = portrait ? 0.18 : 0.16; }
+      else if (portrait) {
+        // Portrait multi-ship: extra allies stack below-left / below-right of Tenacity, clear of her shield bubble.
+        if (slot === 1) { x = -3.05; y = -4.35; z = 0.35; }
+        else { x = 0.55; y = -4.95; z = -0.2; }
+      }
+      else { x = -1.9; y = (0.5 - form.cy) * 2.4; z = (form.cx - 0.3) * 4.5; }
       yaw = portrait ? 0.22 : 0.14;
     } else {
       const enter = B ? 1 - Math.pow(1 - (B.enterT || 1), 3) : 1;
       const form = slot ? (FORMATION[portrait ? "portrait" : "landscape"].enemy[slot] || { cx: 0.8, cy: 0.2 }) : null;
-      if (!slot) { x = (portrait ? 2.2 : 2.65) + (1 - enter) * 8; y = (portrait ? 1.25 : 0.22) + bob * 0.3; z = portrait ? -0.16 : -0.16; }
+      if (!slot) { x = (portrait ? (multiN > 2 ? 2.2 : 3.0) : 3.15) + (1 - enter) * 8; y = (portrait ? (multiN > 2 ? 1.25 : 2.05) : 0.22) + bob * 0.3; z = portrait ? -0.16 : -0.16; }
       else { x = (portrait ? 2.4 : 2.3) + (1 - enter) * 8; y = (portrait ? 1.65 : 0) + (0.5 - form.cy) * 2.4; z = (0.7 - form.cx) * 4.5; }
       yaw = Math.PI - (portrait ? 0.22 : 0.14);
     }
     rec.group.position.set(x, y, z);
-    rec.group.rotation.set(0, yaw, side === "ally" ? bank : -bank * 0.5);
+    rec.anchor = { x, y, z };
+    rec.baseYaw = yaw;
+    if (!B) {
+      rec.group.rotation.set(0, yaw, side === "ally" ? bank : -bank * 0.5);
+      rec.group.quaternion.setFromEuler(rec.group.rotation);
+    } else {
+      orientShip(rec.group, yaw, 0, side === "ally" ? bank * 0.15 : -bank * 0.08);
+    }
     rec.world = rec.group.position;
     rec.yaw = yaw;
     rec.side = side;
@@ -517,10 +723,11 @@ function syncShips(t, portrait) {
   };
   for (const c of allies) place(c, "ally");
   for (const c of enemies) place(c, "enemy");
+  applyManeuvers(dt, portrait, B);
   for (const [id, rec] of shipCache) {
     if (!seen.has(id)) {
       shipRoot.remove(rec.group);
-      if (rec.shield) { fxRoot.remove(rec.shield); }
+      if (rec.shield) { fxRoot.remove(rec.shield); rec.shield.geometry.dispose(); rec.shield.material.dispose(); rec.shield = null; }
       shipCache.delete(id);
     }
   }
@@ -595,29 +802,38 @@ function clearFxTransient() {
 }
 
 const SHIELD_VERT = `
-varying vec3 vNormal; varying vec3 vViewDir;
+varying vec3 vNormal; varying vec3 vViewDir; varying vec3 vLocal;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
+  vLocal = normalize(position);
   vNormal = normalize(mat3(modelMatrix) * normal);
   vViewDir = normalize(cameraPosition - wp.xyz);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const SHIELD_FRAG = `
 uniform vec3 uColor; uniform float uOpacity; uniform float uFlare; uniform float uTime;
-varying vec3 vNormal; varying vec3 vViewDir;
+uniform vec3 uHitDir; uniform float uRipple;
+varying vec3 vNormal; varying vec3 vViewDir; varying vec3 vLocal;
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(vViewDir);
   float fres = pow(1.0 - max(dot(N, V), 0.0), 2.35);
-  // cheap hex sheen in view-facing space
-  vec2 hv = vec2(dot(N, vec3(1.0, 0.0, 0.0)), dot(N, vec3(0.0, 1.0, 0.5))) * 7.0 + uTime * 0.35;
+  // subtle hex grid over the bubble surface (object space so it rides with the ship)
+  vec3 L = normalize(vLocal);
+  vec2 hv = vec2(atan(L.z, L.x) * 1.6, L.y * 2.4) * 4.0;
   float hx = abs(fract(hv.x) - 0.5);
   float hy = abs(fract(hv.y + hv.x * 0.5) - 0.5);
-  float hex = smoothstep(0.46, 0.38, min(hx, hy));
-  float ripple = 0.5 + 0.5 * sin(uTime * 6.0 + fres * 10.0);
-  float a = fres * (0.18 + uFlare * 0.9) + hex * fres * (0.12 + uFlare * 0.5) * ripple;
+  float hexLine = 1.0 - smoothstep(0.0, 0.07, min(0.5 - max(hx, hy * 0.0 + hx), 0.5 - hy) + 0.0);
+  hexLine = smoothstep(0.40, 0.49, max(hx, hy));
+  // impact ripple: expanding ring around the hit direction, fading with the ripple timer
+  float ang = acos(clamp(dot(L, normalize(uHitDir)), -1.0, 1.0));
+  float front = uRipple * 2.2;
+  float ring = exp(-pow((ang - front) * 5.0, 2.0));
+  float near = exp(-ang * ang * 2.2);
+  float hit = uFlare * (ring * 1.2 + near * (1.0 - uRipple) * 1.4);
+  float a = fres * 0.22 + hexLine * (0.06 + fres * 0.16) + hit * (0.55 + fres * 0.7 + hexLine * 0.6);
   a *= uOpacity;
-  vec3 col = uColor * (0.55 + fres * 1.6 + uFlare * 1.35);
+  vec3 col = uColor * (0.6 + fres * 1.5) + vec3(1.0) * hit * 0.55;
   gl_FragColor = vec4(col * a, a);
 }`;
 
@@ -629,6 +845,8 @@ function makeShieldMat(faction) {
       uOpacity: { value: 1 },
       uFlare: { value: 0 },
       uTime: { value: 0 },
+      uHitDir: { value: new THREE.Vector3(1, 0, 0) },
+      uRipple: { value: 0 },
     },
     vertexShader: SHIELD_VERT,
     fragmentShader: SHIELD_FRAG,
@@ -704,18 +922,62 @@ function tickSparks(dt) {
 
 let lastBoomN = 0, lastFlareT = -1, lastShotSparks = 0;
 
+function p0off(pos, dx, dy) { return pos.clone().add(new THREE.Vector3(dx, dy, 0)); }
+
+function shipCenter(rec) {
+  const c = new THREE.Vector3();
+  if (!rec || !rec.group) return c;
+  _box.setFromObject(rec.group); _box.getCenter(c);
+  return c;
+}
+function pairFromIds(srcId, dstId) {
+  const src = srcId && shipCache.get(srcId);
+  const dst = dstId && shipCache.get(dstId);
+  if (!src || !dst || src === dst) return null;
+  const a = shipCenter(src), b = shipCenter(dst);
+  const dir = b.clone().sub(a);
+  if (dir.lengthSq() < 1e-6) return [a, b];
+  dir.normalize();
+  a.addScaledVector(dir, 0.7);
+  b.addScaledVector(dir, -0.35);
+  return [a, b];
+}
 function shipPairWorld() {
   const ten = [...shipCache.values()].find(r => r.self);
   const E = G.sp.battle && foe(G.sp.battle);
   const enemy = E && shipCache.get(E.id);
   if (!ten || !enemy) return null;
-  const a = new THREE.Vector3(), b = new THREE.Vector3();
-  _box.setFromObject(ten.group); _box.getCenter(a);
-  _box.setFromObject(enemy.group); _box.getCenter(b);
-  const dir = b.clone().sub(a).normalize();
-  a.addScaledVector(dir, 0.7);
-  b.addScaledVector(dir, -0.35);
-  return [a, b];
+  return pairFromIds(ten.combatant ? ten.combatant.id : "tenacity", E.id);
+}
+// Tag a beam / torpedo / flare with the ships at its spawn ends, once, so later frames follow those ships as they maneuver.
+function tagFxEnds(fx, kind) {
+  if (fx._src && fx._dst && shipCache.has(fx._src) && shipCache.has(fx._dst)) return;
+  if (kind === "shot") {
+    const ten = [...shipCache.entries()].find(([, r]) => r.self);
+    fx._src = ten ? ten[0] : null;
+    fx._dst = fx.tid && shipCache.has(fx.tid) ? fx.tid : null;
+    if (!fx._dst) fx._dst = shipAtFrac(fx.x1, fx.y1, "enemy");
+    return;
+  }
+  const src = shipAtFrac(fx.x0, fx.y0);
+  const dst = shipAtFrac(fx.x1, fx.y1);
+  if (src && dst && src !== dst) { fx._src = src; fx._dst = dst; return; }
+  // fallback: nearest opposing pair
+  const pair = shipPairWorld();
+  if (!pair) return;
+  const ten = [...shipCache.entries()].find(([, r]) => r.self);
+  const E = G.sp.battle && foe(G.sp.battle);
+  fx._src = ten ? ten[0] : null;
+  fx._dst = E ? E.id : null;
+}
+function endsFor(fx, kind) {
+  tagFxEnds(fx, kind);
+  return pairFromIds(fx._src, fx._dst) || shipPairWorld();
+}
+function attachPoint(fx, xKey, yKey) {
+  if (!fx._at || !shipCache.has(fx._at)) fx._at = shipAtFrac(fx[xKey], fx[yKey]);
+  if (fx._at && shipCache.has(fx._at)) return shipCenter(shipCache.get(fx._at));
+  return fracToWorld(fx[xKey], fx[yKey]);
 }
 
 function drawFx(dt) {
@@ -724,40 +986,52 @@ function drawFx(dt) {
   const addBeam = (b) => {
     const a = 1 - b.t / b.dur;
     if (a <= 0) return;
-    const pair = shipPairWorld();
+    const pair = endsFor(b, "beam");
     const p0 = pair ? pair[0] : fracToWorld(b.x0, b.y0);
     const p1 = pair ? pair[1] : fracToWorld(b.x1, b.y1);
     const len = p0.distanceTo(p1);
     if (len < 0.05) return;
+    // Faction colour comes from the firing gun (Federation orange-gold, Cardassian amber, Dominion violet, Klingon green).
     const col = new THREE.Color(`rgb(${b.col})`);
+    const ang = screenAngle(p0, p1);
+    const mid = p0.clone().lerp(p1, 0.5);
+    // additive outer glow: soft halo cylinder + flare streak along the beam
     const glow = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.05, len, 7, 1, true),
-      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45 * a + 0.2, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(0.075, 0.06, len, 7, 1, true),
+      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5 * a + 0.2, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
     );
     glow.geometry.translate(0, len / 2, 0); glow.geometry.rotateX(Math.PI / 2);
     glow.position.copy(p0); glow.lookAt(p1); fxRoot.add(glow);
+    addSpriteXY(fxTex.flare, col, 0.75 * a + 0.15, mid, len * 1.08, 0.42, ang);
+    // white-hot inner core
     const core = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.012, len, 5, 1, true),
+      new THREE.CylinderGeometry(0.02, 0.014, len, 5, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: Math.min(1, a * 1.15), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
     );
     core.geometry.translate(0, len / 2, 0); core.geometry.rotateX(Math.PI / 2);
     core.position.copy(p0); core.lookAt(p1); fxRoot.add(core);
-    // impact flare at the target end
-    addSprite(fxTex.core, col, 0.85 * a, p1, 0.7 + 0.35 * a);
-    addSprite(fxTex.glow, 0xffe8c0, 0.5 * a, p1, 0.4);
+    // emitter muzzle flash
+    const mz = Math.max(0, 1 - b.t / Math.min(0.22, b.dur));
+    addSprite(fxTex.muzzle, col, 0.55 + 0.45 * mz, p0, 0.55 + 0.35 * mz);
+    addSprite(fxTex.core, 0xffffff, 0.9, p0, 0.2 + 0.1 * mz);
+    // impact spark burst at the target end
+    addSprite(fxTex.spark, col, 0.9 * a, p1, 0.75 + 0.3 * a);
+    addSprite(fxTex.glow, col, 0.7 * a, p1, 0.6);
+    addSprite(fxTex.core, 0xffffff, 0.85 * a, p1, 0.26);
   };
   for (const b of SFX.beams) addBeam(b);
 
   for (const s of SFX.shots) {
     if (s.t < 0) continue;
     const p = s.t / s.dur;
-    const pair = shipPairWorld();
+    const pair = endsFor(s, "shot");
     const p0 = pair ? pair[0] : fracToWorld(s.x0, s.y0);
     const p1 = pair ? pair[1] : fracToWorld(s.x1, s.y1);
     const pos = p0.clone().lerp(p1, p);
     pos.y += Math.sin(p * Math.PI) * 0.55;
-    addSprite(fxTex.core, 0xfff4d0, 1, pos, 0.42);
-    addSprite(fxTex.glow, 0xff6a2a, 0.85, pos, 0.85);
+    addSprite(fxTex.star, 0xffb060, 0.95, pos, 0.95);
+    addSprite(fxTex.core, 0xfff4d0, 1, pos, 0.46);
+    addSprite(fxTex.glow, 0xff6a2a, 0.7, pos, 0.8);
     // glowing trail
     for (let k = 1; k <= 4; k++) {
       const tp = Math.max(0, p - k * 0.06);
@@ -774,7 +1048,7 @@ function drawFx(dt) {
   if (SFX.booms.length !== lastBoomN) {
     for (let i = lastBoomN; i < SFX.booms.length; i++) {
       const b = SFX.booms[i];
-      spawnSparks(fracToWorld(b.x, b.y), b.big ? 22 : 12, 0xffc060, b.big ? 3.2 : 2.2);
+      spawnSparks(attachPoint(b, "x", "y"), b.big ? 22 : 12, 0xffc060, b.big ? 3.2 : 2.2);
     }
     lastBoomN = SFX.booms.length;
   } else if (!SFX.booms.length) lastBoomN = 0;
@@ -782,48 +1056,221 @@ function drawFx(dt) {
   for (const b of SFX.booms) {
     const p = b.t / b.dur, a = 1 - p;
     if (a <= 0) continue;
-    const pair = shipPairWorld();
-    const pos = pair ? pair[1] : fracToWorld(b.x, b.y);
+    const pos = attachPoint(b, "x", "y");
     const sc = (b.big ? 2.4 : 1.15) * (0.45 + p * 1.1);
-    addSprite(fxTex.core, 0xfff4c8, 0.95 * a, pos, sc * 0.45);
-    addSprite(fxTex.glow, 0xff6a20, 0.8 * a, pos, sc);
-    addSprite(fxTex.ring, 0xffc080, 0.75 * a, pos, sc * (0.8 + p));
+    // layered, softer explosion: smoke puffs, scorch burst, glow, sparks, hot core early on
+    const seed = (b.x * 97 + b.y * 31) % 6.28;
+    for (let k = 0; k < 3; k++) {
+      const th = seed + k * 2.1;
+      const off = p0off(pos, Math.cos(th) * sc * 0.28 * p, Math.sin(th) * sc * 0.22 * p);
+      addSpriteXY(fxTex.smoke, k === 1 ? 0x8a7a70 : 0x6e625c, 0.42 * a, off, sc * (0.8 + p * 0.6), sc * (0.8 + p * 0.6), th + p, false);
+    }
+    addSpriteXY(fxTex.scorch, 0xff8a3a, 0.75 * a, pos, sc * 1.05, sc * 1.05, seed + p * 0.8);
+    addSprite(fxTex.glow, 0xff6a20, 0.55 * a, pos, sc * 0.9);
+    addSprite(fxTex.spark, 0xffd090, 0.85 * a, pos, sc * (0.7 + p * 0.7));
+    addSprite(fxTex.core, 0xfff4c8, 0.95 * Math.max(0, 1 - p * 1.8), pos, sc * 0.45);
+    addSprite(fxTex.ring, 0xffc080, 0.45 * a, pos, sc * (0.8 + p));
   }
   for (const f of SFX.flares) {
     const a = 1 - f.t / f.dur;
     if (a <= 0) continue;
-    const pos = fracToWorld(f.x, f.y);
+    const pos = attachPoint(f, "x", "y");
     const col = new THREE.Color(`rgb(${f.col})`);
     addSprite(fxTex.core, 0xffffff, 0.8 * a, pos, 0.45);
     addSprite(fxTex.glow, col, 0.7 * a, pos, 0.9);
   }
 
-  // Shields: faint fresnel wrap when the class has shields; flare on hit.
-  const flare = SFX.shieldFlare;
-  const flareAmt = flare ? Math.max(0, 1 - flare.t / flare.dur) : 0;
-  if (flare && flare.t < 0.05 && flare.t !== lastFlareT) {
-    const ten = [...shipCache.values()].find(r => r.self);
-    if (ten) spawnSparks(ten.group.position, 10, 0x9ae4ff, 1.8);
-    lastFlareT = flare.t;
-  }
-  if (!flare) lastFlareT = -1;
+  updateShields(dt || 0);
+}
 
-  for (const rec of shipCache.values()) {
-    if (!rec.group || !rec.group.visible) continue;
-    const inBattle = !!(G.sp && G.sp.battle);
-    const idle = inBattle && rec.hasShields;
-    if (!idle && !(inBattle && flareAmt > 0 && rec.self)) continue;
+// ---- Shields: invisible at rest; a bubble appears only on a ship that is being shot / hit, then fades back to hidden. ----
+const SHIELD_FADE = 0.6;   // seconds to fade from full flare to invisible after the last hit / beam on that ship
+const shieldHits = new Map();   // combatant id -> { level, age, seenAnimT, bursts }
+const seenBeams = new WeakSet(), seenBooms = new WeakSet(), seenShots = new WeakSet();
+let shieldBattleKey = null;
+
+function shieldCenterOf(id) {
+  const rec = shipCache.get(id);
+  if (!rec || !rec.group) return null;
+  _box.setFromObject(rec.group);
+  return { rec, c: _box.getCenter(new THREE.Vector3()), size: _box.getSize(new THREE.Vector3()) };
+}
+// Which combatant a 2D FX point (fraction of canvas) belongs to: nearest projected ship rect centre.
+function shipAtFrac(fx, fy, sideFilter) {
+  let best = null, bd = Infinity;
+  for (const [id, r] of Object.entries(SFX.rects || {})) {
+    if (sideFilter && r.side !== sideFilter) continue;
+    if (!shipCache.has(id)) continue;
+    const dx = r.x + r.w / 2 - fx, dy = r.y + r.h / 2 - fy;
+    const d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = id; }
+  }
+  return best;
+}
+function noteShieldHit(id, dirFrom) {
+  if (!id || !shipCache.has(id)) return;
+  let h = shieldHits.get(id);
+  if (!h) { h = { level: 0, age: 0, seenAnimT: Infinity, dir: null, fresh: false }; shieldHits.set(id, h); }
+  h.level = 1; h.age = 0; h.fresh = true;
+  if (dirFrom) {
+    const me = shieldCenterOf(id);
+    if (me) { const d = dirFrom.clone().sub(me.c); if (d.lengthSq() > 1e-6) h.dir = d.normalize(); }
+  }
+}
+function fracWorldOf(id) { const m = shieldCenterOf(id); return m ? m.c : null; }
+
+function updateShields(dt) {
+  const B = G.sp && G.sp.battle;
+  const bkey = B ? B.startedAt : null;
+  if (bkey !== shieldBattleKey) { shieldHits.clear(); shieldBattleKey = bkey; }
+  // The sim can run several steps per rendered frame, so a beam can be spawned and expire between frames.
+  // Damage events (anim "shieldsHit") are the reliable per-ship hit signal; beams / torpedoes add "being shot" coverage.
+  const stepAllowance = 0.3;
+  if (B) {
+    // New beams: the ship at the beam's target end is being shot.
+    for (const b of SFX.beams) {
+      if (seenBeams.has(b)) continue;
+      seenBeams.add(b);
+      const src = shipAtFrac(b.x0, b.y0), tid = shipAtFrac(b.x1, b.y1);
+      if (tid && tid !== src) {
+        noteShieldHit(tid, src ? fracWorldOf(src) : null);
+        shieldHits.get(tid).beam = b;   // stay lit while this beam is still on screen
+      }
+    }
+    // Torpedoes in flight keep the target lit; the hit itself is registered by damage below.
+    for (const s of SFX.shots) {
+      if (s.t < 0 || !s.tid) continue;
+      const h = shieldHits.get(s.tid);
+      if (h && h.level > 0) { h.level = Math.max(h.level, 0.7); }
+      else if (!seenShots.has(s)) { seenShots.add(s); noteShieldHit(s.tid, null); }
+    }
+    // Per-combatant damage events (shieldsHit) from battle.js.
+    for (const [id, a] of Object.entries(SFX.anim || {})) {
+      if (!a || a.state !== "shieldsHit") continue;
+      const h = shieldHits.get(id);
+      if ((!h || a.t < h.seenAnimT) && a.t < SHIELD_FADE + stepAllowance) {
+        const foeSide = shipCache.get(id);
+        let from = null;
+        if (foeSide) {
+          for (const [oid, r] of shipCache) if (r.side !== foeSide.side) { from = fracWorldOf(oid); break; }
+        }
+        noteShieldHit(id, from);
+      }
+      { const hh = shieldHits.get(id); if (hh) hh.seenAnimT = a.t; }
+    }
+    // Tenacity shield flare (set when her shields absorb a hit).
+    const flare = SFX.shieldFlare;
+    if (flare) {
+      const ten = [...shipCache.entries()].find(([, r]) => r.self);
+      if (ten) {
+        const h = shieldHits.get(ten[0]);
+        if (!h || h.level <= 0) noteShieldHit(ten[0], null);
+        else { h.level = Math.max(h.level, 1 - flare.t / flare.dur); }
+      }
+    }
+  }
+
+  for (const [id, rec] of shipCache) {
+    const h = shieldHits.get(id);
+    if (h && h.beam && SFX.beams.includes(h.beam) && h.beam.t < h.beam.dur) {
+      h.level = Math.max(h.level, 0.85);   // actively being shot
+    } else if (h) h.beam = null;
+    if (h && h.level > 0) {
+      h.age += dt;
+      if (!(h.beam && h.level >= 0.85)) h.level = Math.max(0, h.level - dt / SHIELD_FADE);
+    }
+    const active = !!(B && rec.group && rec.group.visible && h && h.level > 0.001);
+    if (!rec.shield) {
+      if (!active) continue;
+      const mat = makeShieldMat(rec.faction);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), mat);
+      mesh.userData.keep = true; mesh.userData.sharedGeo = true; mesh.userData.sharedMat = true;
+      mesh.visible = false;
+      fxRoot.add(mesh);
+      rec.shield = mesh;
+    }
+    const mesh = rec.shield;
+    if (!active) {
+      mesh.visible = false;
+      mesh.material.uniforms.uOpacity.value = 0;
+      mesh.material.uniforms.uFlare.value = 0;
+      if (h) h.fresh = false;
+      continue;
+    }
     _box.setFromObject(rec.group);
     _box.getCenter(_ctr); _box.getSize(_size);
-    const mat = makeShieldMat(rec.faction);
-    mat.uniforms.uTime.value = tAcc;
-    mat.uniforms.uFlare.value = (rec.self ? flareAmt : 0);
-    mat.uniforms.uOpacity.value = idle ? 1 : 0.85;
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), mat);
     mesh.position.copy(_ctr);
     mesh.scale.set(Math.max(_size.x, 0.4) * 1.22, Math.max(_size.y, 0.25) * 1.55, Math.max(_size.z, 0.4) * 1.22);
-    fxRoot.add(mesh);
+    // smooth fade: ease-out so the flare is bright at impact and glides to 0
+    const lvl = h.level;
+    const fade = lvl * lvl * (3 - 2 * lvl);
+    const u = mesh.material.uniforms;
+    u.uTime.value = tAcc;
+    u.uFlare.value = Math.min(1, fade * 1.15);
+    u.uOpacity.value = fade;
+    u.uRipple.value = Math.min(1, h.age / SHIELD_FADE);
+    let dir = h.dir;
+    if (!dir) {
+      dir = new THREE.Vector3(1, 0.2, 0.3);
+      for (const [oid, r] of shipCache) if (r.side !== rec.side && r.group) { _box.setFromObject(r.group); dir.copy(_box.getCenter(new THREE.Vector3())).sub(_ctr); break; }
+      dir.normalize();
+    }
+    u.uHitDir.value.copy(dir);
+    mesh.visible = fade > 0.001;
+    const rx = mesh.scale.x * 0.5, ry = mesh.scale.y * 0.5, rz = mesh.scale.z * 0.5;
+    if (h.fresh) {
+      // additive hit bursts at the impact point on the bubble surface
+      rec.shieldBurst = { dir: dir.clone(), col: u.uColor.value.clone() };
+      if (rec.self) spawnSparks(_ctr.clone().add(new THREE.Vector3(dir.x * rx, dir.y * ry, dir.z * rz)), 10, 0x9ae4ff, 1.8);
+      h.fresh = false;
+    }
+    if (rec.shieldBurst && fade > 0.001) {
+      const bd = rec.shieldBurst.dir || dir;
+      const hp = _ctr.clone().add(new THREE.Vector3(bd.x * rx, bd.y * ry, bd.z * rz)), rp = u.uRipple.value;
+      addSprite(fxTex.glow, rec.shieldBurst.col, 0.95 * fade, hp, 0.7 + 0.5 * rp);
+      addSprite(fxTex.ring, rec.shieldBurst.col, 0.9 * fade, hp, 0.45 + 1.1 * rp);
+      addSprite(fxTex.pulse, rec.shieldBurst.col, 0.7 * fade, hp, 0.6 + 1.6 * rp);
+      addSprite(fxTex.core, 0xffffff, 0.8 * fade * (1 - rp * 0.6), hp, 0.3);
+    }
   }
+  for (const [id, rec] of shipCache) if (!B && rec.shield) rec.shield.visible = false;
+  // drop meshes for ships that left
+  for (const ch of [...fxRoot.children]) {
+    if (ch.userData && ch.userData.shield && ![...shipCache.values()].some(r => r.shield === ch)) fxRoot.remove(ch);
+  }
+}
+
+
+export function space3dMotionState() {
+  const out = [];
+  for (const [id, rec] of shipCache) {
+    if (!rec.group) continue;
+    const st = maneuver.get(id);
+    out.push({
+      id, cls: rec.cls, side: rec.side, self: !!rec.self,
+      x: +rec.group.position.x.toFixed(3), y: +rec.group.position.y.toFixed(3), z: +rec.group.position.z.toFixed(3),
+      yaw: +(st ? st.yaw : rec.yaw || 0).toFixed(3),
+      pitch: +(st ? st.pitch : 0).toFixed(3),
+      roll: +(st ? st.roll : rec.group.rotation.z || 0).toFixed(3),
+    });
+  }
+  return out;
+}
+
+export function space3dShieldState() {
+  const out = [];
+  for (const [id, rec] of shipCache) {
+    const m = rec.shield;
+    const h = shieldHits.get(id);
+    out.push({
+      id, cls: rec.cls, side: rec.side, self: !!rec.self,
+      visible: !!(m && m.visible),
+      opacity: m ? +m.material.uniforms.uOpacity.value.toFixed(3) : 0,
+      flare: m ? +m.material.uniforms.uFlare.value.toFixed(3) : 0,
+      level: h ? +h.level.toFixed(3) : 0,
+    });
+  }
+  return out;
 }
 
 function overlaySafeFrame() {
@@ -851,7 +1298,7 @@ function boxInsideSafe(frac, safe, pad) {
     && frac.y0 >= safe.top + pad && frac.y1 <= 1 - safe.bottom - pad;
 }
 
-function frameCamera(t, portrait, battle, warp) {
+function frameCamera(t, portrait, battle, warp, dt) {
   const ten = [...shipCache.values()].find(r => r.self);
   const E = G.sp.battle && foe(G.sp.battle);
   const enemy = E && shipCache.get(E.id);
@@ -913,10 +1360,25 @@ function frameCamera(t, portrait, battle, warp) {
     camera.fov = portrait ? 48 : 40;
   }
   const [shx, shy] = fxShake();
-  pos.x += (shx || 0) * 0.04 + ((SFX.shakeT > 0) ? (Math.random() - 0.5) * 0.14 : 0);
-  pos.y += (shy || 0) * 0.04 + ((SFX.shakeT > 0) ? (Math.random() - 0.5) * 0.1 : 0);
-  camera.position.lerp(pos, battle ? 0.28 : 0.12);
-  camera.lookAt(look);
+  // Soft, non-random shake only.
+  pos.x += (shx || 0) * 0.012;
+  pos.y += (shy || 0) * 0.012;
+  const step = Math.min(0.05, Math.max(0, dt || 0));
+  const orient = portrait ? "p" : "l";
+  const snap = !camSmooth.ready || camSmooth.orient !== orient || camSmooth.battle !== !!battle;
+  if (snap) {
+    camSmooth.pos.copy(pos);
+    camSmooth.look.copy(look);
+    camSmooth.ready = true;
+    camSmooth.orient = orient;
+    camSmooth.battle = !!battle;
+  } else {
+    const kc = 1 - Math.exp(-step * (battle ? 3.2 : 2.4));
+    camSmooth.pos.lerp(pos, kc);
+    camSmooth.look.lerp(look, kc);
+  }
+  camera.position.copy(camSmooth.pos);
+  camera.lookAt(camSmooth.look);
   camera.updateProjectionMatrix();
 }
 
@@ -944,9 +1406,9 @@ export function drawSpace3D(rt, dt) {
   const portrait = vw / vh < 1;
   updateBg(dt || 0);
   updateStars(dt || 0, warp);
-  syncShips(rt, portrait);
+  syncShips(rt, portrait, dt || 0);
   layoutRects();
-  frameCamera(rt, portrait, !!B, warp);
+  frameCamera(rt, portrait, !!B, warp, dt || 0);
   drawFx(dt || 0);
   if (lightKey) lightKey.intensity = B ? 1.4 : 1.55;
   try {
