@@ -67,6 +67,7 @@ export function setZoom(z, ax, ay) {
 export function screenToDeck(sx, sy) { return [(cam.x + (sx - cam.w / 2) / cam.scale) / DW, (cam.y + (sy - cam.h / 2) / cam.scale) / DH]; }
 /** Deck-world px (same space as L.x*DW, L.y*DH) → viewport/client px, accounting for #deck's box. */
 export function deckWorldToClient(wx, wy) {
+  if (document.body.classList.contains("deck3d-on") && window.__deck3d && window.__deck3d.deck3dWorldToClient) { const p = window.__deck3d.deck3dWorldToClient(wx, wy); if (p) return p; }
   const cv = document.getElementById("deck");
   const r = cv ? cv.getBoundingClientRect() : { left: 0, top: 0, width: cam.w, height: cam.h };
   const sx = cam.w / 2 + (wx - cam.x) * cam.scale;

@@ -28,6 +28,9 @@ body.view-deck #space,body.view-space #deck{visibility:hidden}
 body.view-deck #space3d{visibility:hidden}
 body.view-space.space3d-on #space{visibility:hidden}
 body.view-space:not(.space3d-on) #space3d{visibility:hidden}
+body.view-space #deck3d{visibility:hidden}
+body.view-deck.deck3d-on #deck{visibility:hidden}
+body.view-deck:not(.deck3d-on) #deck3d{visibility:hidden}
 #sceneTag,#deckTag{position:absolute;left:8px;top:6px;font-size:12px;color:#ffcc66;background:rgba(5,8,16,.65);padding:3px 8px;border-radius:8px;pointer-events:none}
 body.view-deck #sceneTag,body.view-space #deckTag{display:none}
 #taskPill{position:absolute;right:8px;top:6px;background:var(--lc1);color:#111;border-radius:10px;padding:4px 9px;font-size:12px;font-weight:700;cursor:pointer}

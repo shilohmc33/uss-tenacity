@@ -340,7 +340,7 @@ export const PROG = {
     phaserArt: true,    // Lt phaser sheet + beam/hit (Shiloh approved 2026-11-28); gym range + away "Stun the node"
   },
   // Phase 1 3D space window (Shiloh approved 2026-12-03). ON by default; ?space3d=0 forces 2D, ?space3d=1 forces 3D. WebGL failure falls back to 2D.
-  render3d: { space: true },
+  render3d: { space: true, decks: false },
   // ---- phase 5: promotion boards. Near a rank threshold (readiness 100, early call-up or the Lt guarantee) the board sits
   // instead of a silent promotion: Okafor chairs the engineering-track boards, T'Ren the command one. The board never
   // resolves while you're away: it waits (queued) and opens when you're back. Odds come from readiness:

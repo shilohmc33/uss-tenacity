@@ -40,7 +40,7 @@ import { settleInflightTorps } from "./battle.js";
 bindCrewTalk(CT); CT.readyTalk();   // Oct 27: opinion-gated crew lines + speaker presence
 
 const $ = s => document.querySelector(s);
-const deckCv = $("#deck"), spaceCv = $("#space"), space3dCv = $("#space3d"), dctx = deckCv.getContext("2d"), sctx = spaceCv.getContext("2d");
+const deckCv = $("#deck"), deck3dCv = $("#deck3d"), spaceCv = $("#space"), space3dCv = $("#space3d"), dctx = deckCv.getContext("2d"), sctx = spaceCv.getContext("2d");
 export const app = { view: "deck", mode: "info", timeScale: 1, paused: false };
 // Phase 1 3D space: ON by default. ?space3d=0 forces 2D, ?space3d=1 forces 3D. Lazy-loads render/space3d.js (and Three.js) only when wanted.
 function space3dWanted() {
@@ -65,6 +65,49 @@ function ensureSpace3D() {
   return null;
 }
 function useSpace3D() { return space3dWanted() && !_s3dFail; }
+// Phase 2 3D Main Engineering deck: OFF by default. Strictly gated behind ?decks3d=1 (or PROG.render3d.decks). Lazy-loads render/deck3d.js only when active on Engineering.
+function deck3dWanted() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("decks3d") === "0") return false;
+    if (q.get("decks3d") === "1") return true;
+    return !!(PROG.render3d && PROG.render3d.decks);
+  } catch (e) { return false; }
+}
+let _d3d = null, _d3dFail = false, _d3dLoad = null;
+function ensureDeck3D() {
+  if (_d3dFail || !deck3dCv) return null;
+  if (_d3d) return _d3d;
+  if (!_d3dLoad) {
+    _d3dLoad = import("./render/deck3d.js").then(m => {
+      const ok = m.initDeck3D(deck3dCv);
+      if (!ok) { _d3dFail = true; _d3d = null; return null; }
+      _d3d = m;
+      window.__deck3d = m;
+      return m;
+    }).catch(() => { _d3dFail = true; return null; });
+  }
+  return null;
+}
+function useDeck3D() { return deck3dWanted() && !_d3dFail && G.lt.deck === "engineering" && !G.lt.lift; }
+function deck3dActive() { return !!(document.body.classList.contains("deck3d-on") && _d3d && _d3d.deck3dReady()); }
+function paintDeck(rt, dt) {
+  if (deck3dCv && useDeck3D()) {
+    const m = ensureDeck3D();
+    if (m && m.deck3dReady() && !m.deck3dFailed()) {
+      deck3dCv.hidden = false; deckCv.hidden = true;
+      document.body.classList.add("deck3d-on");
+      m.resizeDeck3D();
+      m.drawDeck3D(rt, dt);
+      return;
+    }
+  }
+  if (deck3dCv) deck3dCv.hidden = true;
+  deckCv.hidden = false;
+  document.body.classList.remove("deck3d-on");
+  if (_d3d && _d3d.pauseDeck3D) _d3d.pauseDeck3D();
+  drawDeck(dctx, rt, dt);
+}
 function paintSpace(rt, dt) {
   if (!space3dCv) { drawSpace(sctx, rt, dt); return; }
   if (useSpace3D()) {
@@ -104,6 +147,7 @@ function resize() {
   const st = $("#stage"), w = st.clientWidth, h = st.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const c of [deckCv, spaceCv]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   if (_s3d && _s3d.resizeSpace3D) _s3d.resizeSpace3D();
+  if (_d3d && _d3d.resizeDeck3D) _d3d.resizeDeck3D();
   if (cam.prefZoom != null) cam.prefZoom = modeZoom();
   cam.boost = phoneBoost();
   resizeCam(w, h);
@@ -125,37 +169,60 @@ function setMode(m) {
 }
 // ---------- input: tap / drag-pan / pinch / wheel ----------
 const ptrs = new Map(); let gesture = null;
-deckCv.addEventListener("pointerdown", e => {
-  deckCv.setPointerCapture(e.pointerId);
-  ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY, sx: e.offsetX, sy: e.offsetY });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; gesture = { pinch: Math.hypot(a.x - b.x, a.y - b.y), zoom: cam.zoom }; }
-  else gesture = { moved: false };
-});
-deckCv.addEventListener("pointermove", e => {
-  const p = ptrs.get(e.pointerId); if (!p) return;
-  const dx = e.offsetX - p.x, dy = e.offsetY - p.y; p.x = e.offsetX; p.y = e.offsetY;
-  if (ptrs.size === 2 && gesture && gesture.pinch) {
-    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-    setZoom(gesture.zoom * d / gesture.pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
-  } else if (ptrs.size === 1 && gesture) {
-    if (Math.hypot(e.offsetX - p.sx, e.offsetY - p.sy) > 10) gesture.moved = true;
-    if (gesture.moved) panBy(dx, dy);
-  }
-});
-const endPtr = e => {
-  const p = ptrs.get(e.pointerId); if (!p) return;
-  ptrs.delete(e.pointerId);
-  if (gesture && !gesture.pinch && !gesture.moved && ptrs.size === 0 && e.type === "pointerup") tapDeck(p.sx, p.sy);
-  if (ptrs.size === 0) gesture = null;
-};
-deckCv.addEventListener("pointerup", endPtr); deckCv.addEventListener("pointercancel", endPtr);
-deckCv.addEventListener("wheel", e => { e.preventDefault(); setZoom(cam.zoom * Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
+function bindDeckInput(cv) {
+  if (!cv) return;
+  cv.addEventListener("pointerdown", e => {
+    cv.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY, sx: e.offsetX, sy: e.offsetY });
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; gesture = { pinch: Math.hypot(a.x - b.x, a.y - b.y), lastD: Math.hypot(a.x - b.x, a.y - b.y), zoom: cam.zoom }; }
+    else gesture = { moved: false };
+  });
+  cv.addEventListener("pointermove", e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.offsetX - p.x, dy = e.offsetY - p.y; p.x = e.offsetX; p.y = e.offsetY;
+    if (ptrs.size === 2 && gesture && gesture.pinch) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (deck3dActive()) { if (gesture.lastD > 0) _d3d.zoomDeck3D(d / gesture.lastD); gesture.lastD = d; }
+      else setZoom(gesture.zoom * d / gesture.pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    } else if (ptrs.size === 1 && gesture) {
+      if (Math.hypot(e.offsetX - p.sx, e.offsetY - p.sy) > 10) gesture.moved = true;
+      if (gesture.moved) {
+        if (deck3dActive()) _d3d.panDeck3D(dx, dy);
+        else panBy(dx, dy);
+      }
+    }
+  });
+  const endPtr = e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    ptrs.delete(e.pointerId);
+    if (gesture && !gesture.pinch && !gesture.moved && ptrs.size === 0 && e.type === "pointerup") tapDeck(p.sx, p.sy);
+    if (ptrs.size === 0) gesture = null;
+  };
+  cv.addEventListener("pointerup", endPtr); cv.addEventListener("pointercancel", endPtr);
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const f = Math.exp(-e.deltaY * 0.0015);
+    if (deck3dActive()) _d3d.zoomDeck3D(f);
+    else setZoom(cam.zoom * f, e.offsetX, e.offsetY);
+  }, { passive: false });
+}
+bindDeckInput(deckCv);
+bindDeckInput(deck3dCv);
 function tapDeck(sx, sy) {
   if (G.lt.lift) return;
-  const [fx, fy] = screenToDeck(sx, sy);
-  cam.manualT = 0;
-  const h = hitTest(fx, fy);
-  if (!h) { if (fx >= 0 && fy >= 0 && fx <= 1 && fy <= 1) { sendTo(fx, fy, { kind: "walk" }); deckFx("pulse", { x: fx, y: fy }); } return; }
+  let fx, fy, h = null;
+  if (deck3dActive()) {
+    const res = _d3d.pickDeck3D(sx, sy);
+    if (!res) return;
+    fx = res.fx; fy = res.fy;
+    h = res.hit || hitTest(fx, fy);
+    if (!h) { if (fx >= 0 && fy >= 0 && fx <= 1 && fy <= 1) { sendTo(fx, fy, { kind: "walk" }); _d3d.spawnTapRipple3D(fx, fy); } return; }
+  } else {
+    [fx, fy] = screenToDeck(sx, sy);
+    cam.manualT = 0;
+    h = hitTest(fx, fy);
+    if (!h) { if (fx >= 0 && fy >= 0 && fx <= 1 && fy <= 1) { sendTo(fx, fy, { kind: "walk" }); deckFx("pulse", { x: fx, y: fy }); } return; }
+  }
   if (h.kind === "lift") sendLiftPanel();
   else if (h.kind === "slot") openDecor(h.id);
   else if (h.kind === "repair") sendRepair(h.id);
@@ -167,7 +234,7 @@ $("#btnView").onclick = () => setView(app.view === "deck" ? "space" : "deck");
 $("#watchBattle").onclick = () => setView("space");
 $("#btnWindow").onclick = () => setMode("info");
 $("#btnFull").onclick = () => setMode("play");
-$("#zoomCtl").onclick = e => { const b = e.target.closest("[data-z]"); if (b) setZoom(cam.zoom * (b.dataset.z === "+" ? 1.25 : 0.8), cam.w / 2, cam.h / 2); };
+$("#zoomCtl").onclick = e => { const b = e.target.closest("[data-z]"); if (!b) return; const f = b.dataset.z === "+" ? 1.25 : 0.8; if (deck3dActive()) _d3d.zoomDeck3D(f); else setZoom(cam.zoom * f, cam.w / 2, cam.h / 2); };
 document.querySelectorAll("[data-sheet]").forEach(b => b.onclick = () => {
   const name = b.dataset.sheet, open = document.body.classList.contains("sheet-" + name);
   closeSheet();
@@ -190,7 +257,7 @@ const MAX_DT = 0.1;
 function frame(now) {
   requestAnimationFrame(frame);
   ORDER.manual = false;
-  if (TAB_RT.ro) { if (now - roDraw > 1000) { roDraw = now; try { if (app.view === "deck") drawDeck(dctx, rt, 0); else paintSpace(rt, 0); } catch (e) {} } last = now; return; }   /* P32b #4: a read-only tab still shows the deck, still, no sim */
+  if (TAB_RT.ro) { if (now - roDraw > 1000) { roDraw = now; try { if (app.view === "deck") paintDeck(rt, 0); else paintSpace(rt, 0); } catch (e) {} } last = now; return; }   /* P32b #4: a read-only tab still shows the deck, still, no sim */
   if (app.paused || ST.storyOpen()) { last = now; return; }   // P32 #1: a read-only tab runs no sim   // E1: the sim pauses while a story scene is open
   // v18 (no offline quests, approved Q1): no input for PACE.idleAfter s pauses everything behind a 'tap to resume' overlay.
   // The overlay stays up until it is tapped (or a key is pressed), so the resuming tap never lands on the deck.
@@ -205,8 +272,13 @@ function frame(now) {
     document.body.classList.remove("space3d-on");
     if (space3dCv) space3dCv.hidden = true;
     if (_s3d && _s3d.pauseSpace3D) _s3d.pauseSpace3D();
-    drawDeck(dctx, rt, dt);
-  } else paintSpace(rt, dt);
+    paintDeck(rt, dt);
+  } else {
+    document.body.classList.remove("deck3d-on");
+    if (deck3dCv) deck3dCv.hidden = true;
+    if (_d3d && _d3d.pauseDeck3D) _d3d.pauseDeck3D();
+    paintSpace(rt, dt);
+  }
   hudT -= dt; if (hudT <= 0) { hudT = 0.12; updateHud(); }
   saveT += dt; if (saveT > 5) { saveT = 0; saveGame(); }
 }
