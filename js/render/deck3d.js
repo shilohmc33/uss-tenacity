@@ -50,6 +50,7 @@ let coreLight = null, alertLight = null, keyLight = null, hemiLight = null;
 const corePulseMats = [];
 
 const crewTemplates = new Map(); // key -> { scene, animations }
+const crewFailed = new Set(); // keys whose GLB load failed; only then may a fallback rig be used
 const crewInstances = new Map(); // id -> { root, mixer, actions, curAnim, yaw, x, z, lastFx, lastFy, rigKey }
 const faultSprites = new Map();  // sysKey -> Sprite
 const tapRipples = [];           // { mesh, t }
@@ -126,6 +127,20 @@ export function world3DToDeck(x, z) {
   ];
 }
 
+// Identify the cloned mesh itself. Hair vertex counts differ: v16 Lt 8616, Okafor 2196, Kovac 3902.
+function identifyCrewModel(root) {
+  let hair = 0;
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some(m => m && m.name === "Hair")) hair = o.geometry.attributes.position.count;
+  });
+  if (hair === 8616) return "lt";
+  if (hair === 2196) return "okafor";
+  if (hair === 3902) return "kovac";
+  return hair ? "hair:" + hair : "unknown";
+}
+
 export function deck3dReady() { return !!(ready && renderer && !failed); }
 export function deck3dFailed() { return failed; }
 export function deck3dStatus() {
@@ -136,7 +151,7 @@ export function deck3dStatus() {
     crewTemplates: [...crewTemplates.keys()],
     crewActive: [...crewInstances.keys()].map(id => {
       const c = crewInstances.get(id);
-      return { id, rig: c.rigKey, anim: c.curAnim, x: +c.x.toFixed(2), z: +c.z.toFixed(2) };
+      return { id, rig: c.rigKey, source: c.sourceKey, model: identifyCrewModel(c.root), anim: c.curAnim, x: +c.x.toFixed(2), z: +c.z.toFixed(2) };
     }),
   };
 }
@@ -300,6 +315,7 @@ function loadAssets() {
       });
       crewTemplates.set(key, { scene: gltf.scene, animations: gltf.animations || [] });
     }, undefined, err => {
+      crewFailed.add(key);
       console.warn(`[deck3d] crew GLB (${key}) load failed:`, err);
     });
   }
@@ -369,11 +385,23 @@ function rigKeyFor(id, npc) {
   return "lt";
 }
 
+function templateFor(rigKey) {
+  if (crewTemplates.has(rigKey)) return { key: rigKey, tmpl: crewTemplates.get(rigKey) };
+  // Wait for this crew member's own model. A fallback is only allowed after that load failed.
+  if (!crewFailed.has(rigKey)) return null;
+  for (const k of ["lt", "okafor", "kovac"]) {
+    if (k !== rigKey && crewTemplates.has(k)) return { key: k, tmpl: crewTemplates.get(k) };
+  }
+  return null;
+}
+
 function ensureCrewInstance(id, rigKey) {
   let inst = crewInstances.get(id);
-  if (inst && inst.rigKey === rigKey) return inst;
-  const tmpl = crewTemplates.get(rigKey) || crewTemplates.get("lt") || crewTemplates.get("okafor") || crewTemplates.get("kovac");
-  if (!tmpl) return null;
+  const picked = templateFor(rigKey);
+  if (!picked) return inst && inst.rigKey === rigKey ? inst : null;
+  // Rebuild if the desired rig changed, or if this instance was built from a fallback and the real model is now available.
+  if (inst && inst.rigKey === rigKey && inst.sourceKey === picked.key) return inst;
+  const tmpl = picked.tmpl;
   if (inst) {
     crewRoot.remove(inst.root);
     crewInstances.delete(id);
@@ -409,6 +437,7 @@ function ensureCrewInstance(id, rigKey) {
     z: 0,
     inited: false,
     rigKey,
+    sourceKey: picked.key,
   };
   crewInstances.set(id, inst);
   return inst;

@@ -134,6 +134,49 @@ const CHROME_ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader'
     await ctx.close();
   }
 
+  // Regression: crew_lt.glb arriving after okafor/kovac must not leave the Lt cloned from a fallback rig.
+  {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+    p.on('pageerror', e => errs.push(e.message));
+    p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
+    await p.route('**/assets/3d/decks/crew_lt.glb', async route => {
+      await sleep(3500);
+      await route.continue();
+    });
+    await p.goto(BASE + '?reset=1&decks3d=1');
+    await p.waitForFunction(() => window.__T && document.querySelector('#loading')?.classList.contains('done'), null, { timeout: 60000 });
+    await p.evaluate(() => {
+      window.__noSave = true;
+      __T.G.lt.deck = 'engineering';
+      const btn = document.getElementById('btnFull'); if (btn) btn.click();
+    });
+    await p.waitForFunction(() => {
+      const s = window.__deck3d && window.__deck3d.deck3dStatus && window.__deck3d.deck3dStatus();
+      return s && s.ready && s.crewTemplates.includes('okafor') && s.crewTemplates.includes('kovac') && !s.crewTemplates.includes('lt');
+    }, null, { timeout: 30000 });
+    await sleep(400);
+    const before = await p.evaluate(() => window.__deck3d.deck3dStatus());
+    const ltBefore = before.crewActive.find(c => c.id === 'lt');
+    ok(!ltBefore || ltBefore.model === 'lt', 'delayed crew_lt: Lt not built from fallback while crew_lt.glb is still loading ' + JSON.stringify(ltBefore || null));
+
+    await p.waitForFunction(() => {
+      const s = window.__deck3d && window.__deck3d.deck3dStatus && window.__deck3d.deck3dStatus();
+      const lt = s && s.crewActive.find(c => c.id === 'lt');
+      return s && s.crewTemplates.includes('lt') && lt && lt.model === 'lt';
+    }, null, { timeout: 20000 });
+    const after = await p.evaluate(() => {
+      const s = window.__deck3d.deck3dStatus();
+      return { lt: s.crewActive.find(c => c.id === 'lt'), templates: s.crewTemplates };
+    });
+    ok(after.lt && after.lt.model === 'lt', 'delayed crew_lt: Lt ends on the v16 Lt model ' + JSON.stringify(after.lt));
+    ok(errs.length === 0, 'delayed crew_lt: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
+    await ctx.close();
+  }
+
   await b.close();
   console.log(fails ? ('FAILED ' + fails + ' checks') : 'ALL DECK3D CHECKS PASSED');
   process.exit(fails ? 1 : 0);
