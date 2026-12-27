@@ -346,6 +346,19 @@ export function spawnTapRipple3D(fx, fy) {
   tapRipples.push({ mesh, t: 0 });
 }
 
+// Artist preview stand for Okafor at the west curved console: Blender (-3.26, -1.10).
+// Pass 13 palms-down Work hands sit over the console pads ~0.14 m closer to the curved edge.
+// 2D port-console (0.2042, 0.4297) maps into the west corridor, so a stationary crew member
+// at that spot is placed on this approved stand instead. Blender Y -> three.js -Z.
+const PORT_CONSOLE_2D = { x: 0.2042, y: 0.4297 };
+const CURVED_STAND = { x: -3.3964, z: 1.1313, yaw: -78 * Math.PI / 180 };
+
+function atPortConsole(n) {
+  if (!n || n.x == null) return false;
+  if (n.spot && n.spot.id === "port-console") return true;
+  return Math.hypot(n.x - PORT_CONSOLE_2D.x, n.y - PORT_CONSOLE_2D.y) < 0.035;
+}
+
 function rigKeyFor(id, npc) {
   if (id === "lt") return "lt";
   if (id === "okafor") return "okafor";
@@ -485,7 +498,16 @@ function updateCrew(dt) {
       const inst = ensureCrewInstance(id, rigKeyFor(id, n));
       if (!inst) continue;
 
-      const p = deckTo3D(n.x, n.y);
+      const mapped = deckTo3D(n.x, n.y);
+      const movingNow = n.mode === "walk";
+      const wantStand = !movingNow && atPortConsole(n);
+      // Snap: interpolating from the west-corridor mapping crosses the curved console.
+      inst.standK = wantStand ? 1 : 0;
+      const p = {
+        x: mapped.x + (CURVED_STAND.x - mapped.x) * inst.standK,
+        z: mapped.z + (CURVED_STAND.z - mapped.z) * inst.standK,
+      };
+      inst.fx = n.x; inst.fy = n.y;
       const vx = inst.inited && dt > 0.0001 ? (p.x - inst.x) / dt : 0;
       const vz = inst.inited && dt > 0.0001 ? (p.z - inst.z) / dt : 0;
       const spd = Math.hypot(vx, vz);
@@ -504,6 +526,8 @@ function updateCrew(dt) {
         targetYaw = Math.atan2(lp.x - p.x, lp.z - p.z);
       } else if (sn) {
         targetYaw = 0; // south-facing chair
+      } else if (inst.standK > 0.5) {
+        targetYaw = CURVED_STAND.yaw; // face the west curved console
       } else {
         targetYaw = faceDirToYaw(n.dir || n.face);
       }
@@ -723,6 +747,18 @@ export function pickDeck3D(sx, sy) {
   }
 
   if (best) return best;
+
+  // 3b. Rendered crew: a tap on a figure resolves to that crew member's logical 2D feet,
+  // so a relocated curved-console stand still walks the Lt to the same place as the 2D deck.
+  for (const inst of crewInstances.values()) {
+    if (!inst.root.visible || inst.fx == null) continue;
+    for (const yy of [0.9, 1.45]) {
+      const sc = projectToScreen(inst.x, yy, inst.z);
+      if (!sc) continue;
+      const d = Math.hypot(sc.sx - sx, sc.sy - sy);
+      if (d < 40) return { hit: null, fx: inst.fx, fy: inst.fy };
+    }
+  }
 
   // 4. Floor plane raycast -> walk coordinate (fx, fy)
   _ndc.set((sx / vw) * 2 - 1, -(sy / vh) * 2 + 1);
