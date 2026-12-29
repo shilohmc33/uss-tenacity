@@ -29,7 +29,7 @@ const S = (id, x, y, face, action, t, w = 1) => ({ id, x, y, face, action, t, w 
 // art batch 2 (deck_bridge_v3): the pilots SIT at conn / ops (seat: node id -> npc-ambient sits them with SEAT_ART when
 // their sheet has seat art, else they stand at the seat's stand spot); the rest work the v3 stations (data.js CONSOLES).
 // Ids kept from the old plate (helm / msd-aft / msd-port ...) so saved spots and tools still resolve.
-const BR = {
+export const BR = {
   helm: { ...S("helm", 0.376, 0.6219, "down", null, [30, 60], 3), seat: "conn" }, ops: { ...S("ops", 0.6156, 0.6219, "down", null, [30, 60], 3), seat: "ops" },
   portUp: S("port-upper", 0.1417, 0.55, "left", "computer", [20, 40], 2), stbdUp: S("stbd-upper", 0.7979, 0.4094, "right", "computer", [20, 40], 2),   // science aft / engineering fwd
   msdAft: S("msd-aft", 0.7625, 0.5219, "down", "computer", [15, 30], 1), msdPort: S("msd-port", 0.2354, 0.5219, "down", "computer", [15, 30], 1),   // environment / mission ops

@@ -145,6 +145,294 @@ async function checkStationWalks(p, is3d, tag) {
 }
 
 
+async function checkBridge(p, tag, bridgeReqs) {
+  const initial = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js');
+    window.__noSave = true; window.__bridgePrevPaused = __T.app.paused;
+    __T.app.paused = true;
+    const L = __T.G.lt;
+    L.deck = 'engineering'; L.lift = null;
+    return { deck: L.deck };
+  });
+  ok(initial.deck === 'engineering' && bridgeReqs.length === 0, tag + ' bridge assets not loaded before first Bridge visit (' + bridgeReqs.length + ')');
+
+  const ride = async (dest, door = 'lift') => p.evaluate(async ({ dest, door }) => {
+    const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+    const pm = await import('/js/path.js'), { DECKS } = await import('/js/data.js');
+    const L = __T.G.lt, from = L.deck;
+    hud.closeLiftPanel();
+    L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; __T.G.ship.energy = 100;
+    if (door === 'lift2') crew.sendUse('lift2'); else crew.sendLiftPanel();
+    for (let i = 0; L.mode === 'walk' && i < 3000; i++) crew.stepLt(0.1);
+    const d = __deck3d.deckTo3D(L.x, L.y);
+    hud.openLiftPanel();
+    document.querySelector('#liftList button[data-deck="' + dest + '"]').click();
+    let rode = !!L.lift;
+    for (let i = 0; (L.lift || L.mode === 'walk') && i < 100; i++) { crew.stepLt(0.1); if (L.lift) rode = true; }
+    __deck3d.deck3dPrepare(dest);
+    return { from, dest, rode, deck: L.deck, departure: d, arrived: [DECKS[dest].lift.x, DECKS[dest].lift.y],
+      pos: [L.x, L.y], grid: !!pm.getDeck3DPathing(dest) };
+  }, { dest, door });
+
+  const waitRoom = deck => p.waitForFunction(deck => {
+    const s = __deck3d.deck3dStatus();
+    __deck3d.deck3dPrepare(deck);
+    if (s.deck === deck && s.roomLoaded) { __deck3d.drawDeck3D(0, 0.05); return true; }
+    return false;
+  }, deck, { timeout: 30000 });
+
+  const toBridge = await ride('bridge');
+  await waitRoom('bridge');
+  await sleep(100);
+
+  const first = await p.evaluate(async () => {
+    const pm = await import('/js/path.js');
+    const L = __T.G.lt;
+    const g = pm.getDeck3DPathing('bridge'), e = pm.getDeck3DPathing('engineering');
+    __deck3d.drawDeck3D(0, 0.05);
+    const mapped = __deck3d.deckTo3D(0.5, 0.5);
+    return { deck: L.deck, g: g && [g.cols, g.rows, g.walk.length], e: e && [e.cols, e.rows, e.walk.length],
+      distinct: !!g && !!e && g.walk !== e.walk, walkable: pm.isWalkable('bridge', L.x, L.y),
+      mapped, s: __deck3d.deck3dStatus().roomVisible, bg: __deck3d.deck3dStatus().bgLoaded };
+  });
+  ok(toBridge.rode && first.deck === 'bridge' && first.s === 'bridge:loaded' && first.bg && first.distinct && first.walkable &&
+    String(first.g) === '120,80,9600' && Math.abs(first.mapped.x) < 1e-6 && Math.abs(first.mapped.z) < 1e-6,
+    tag + ' turbolift Engineering -> Bridge: ' + JSON.stringify(first));
+  ok(bridgeReqs.some(u => u.endsWith('/bridge.glb')), tag + ' bridge.glb loaded on first visit');
+
+  const result = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js'), pm = await import('/js/path.js');
+    const hud = await import('/js/ui/hud.js'), { DECKS } = await import('/js/data.js');
+    const npc = await import('/js/npc.js');
+    const fp = await (await fetch('/assets/3d/decks/bridge_footprints.json')).json();
+    const L = __T.G.lt, d3 = __deck3d;
+    const ids = [
+      ['msd','Science fwd'],['chair','Captain'],['fo','First Officer'],['counsel','Counsellor'],
+      ['conn','Conn'],['ops','Ops'],['tactical','Tactical'],['science2','Science aft'],
+      ['engineering','Engineering'],['engineering2','Engineering aft'],['mission_ops','Mission Ops'],
+      ['environment','Environment'],['lift','Turbolift port'],['lift2','Turbolift stbd'],
+    ];
+    const seats = {
+      chair:'Captain chair', fo:'FO chair', counsel:'Counsellor chair', conn:'Conn chair',
+      ops:'Ops chair', science2:'Science aft stool', engineering2:'Engineering aft stool',
+    };
+    const inside = (x,z,poly) => {
+      let c=false;
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const a=poly[i],b=poly[j];
+        if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]) c=!c;
+      }
+      return c;
+    };
+    const solids=Object.entries(fp).filter(([k])=>!k.startsWith('_')&&!k.startsWith('Wall ')).map(([name,poly])=>({name,poly}));
+    const indep=(x,z)=>{
+      if(!inside(x,z,fp['Wall inner outline'])) return 'outside';
+      for(const s of solids){
+        if(inside(x,z,s.poly)) return s.name;
+        for(let i=0;i<s.poly.length;i++){
+          const a=s.poly[i],b=s.poly[(i+1)%s.poly.length],dx=b[0]-a[0],dz=b[1]-a[1],ll=dx*dx+dz*dz;
+          const t=ll?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/ll)):0;
+          if(Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<0.2599)return s.name;
+        }
+      }
+      return null;
+    };
+    const pos = (x,z)=>[(x+8.94)/17.88,(z+5.96)/11.92];
+    const actual=()=> ({x:17.88*L.x-8.94,z:11.92*L.y-5.96});
+    const reset=()=>{hud.closeLiftPanel();L.mode='idle';L.node=null;L.path=null;L.intent=null;__T.G.ship.energy=100;};
+    // Keep T'Ren away from the first officer's seat so every player seat is unobstructed.
+    const T=npc.tren;
+    [T.x,T.y]=pos(0, -3.65); T.mode='away-test'; T.path=null; T.t=1e6;
+    const stats={samples:0,actualSamples:0,violations:0,crossings:0,bad:[],ramps:[0,0]};
+    const ring=Object.entries(fp._walkable).find(([k])=>k.startsWith('Raised'))[1];
+    let prev=null;
+    const check=(q,kind)=>{
+      const hit=d3.deck3dFootprintHit(q.x,q.z,0.26,'bridge') || indep(q.x,q.z);
+      stats[kind]++;
+      if(hit){stats.violations++;if(stats.bad.length<12)stats.bad.push({kind,x:+q.x.toFixed(2),z:+q.z.toFixed(2),hit});}
+    };
+    const stations=[], seating=[];
+    const ltRender=()=>d3.deck3dStatus().crewActive.find(c=>c.id==='lt');
+    for(const [id,name] of ids){
+      reset();
+      // Start each order on alternating sides so routes cross the room.
+      if(id==='msd'){[L.x,L.y]=pos(5.103,-2.831);}
+      d3.drawDeck3D(0,0.05);
+      const st=fp._stands[name], info=d3.deck3dBridgeInfo().stations[id];
+      const c=document.getElementById('deck3d'),r=c.getBoundingClientRect();
+      let tap=null;
+      const m=info.marker3;
+      for(const q of [m,[st.x,0,st.z]]){
+        const s=d3.deck3dProjectPoint(q[0],q[1],q[2]);
+        if(!s||s.sx<0||s.sy<0||s.sx>=r.width||s.sy>=r.height)continue;
+        const h=d3.pickDeck3D(s.sx,s.sy);
+        if(h&&h.hit&&(id==='lift'?h.hit.kind==='lift':h.hit.kind==='use'&&h.hit.id===id)){tap=s;break;}
+      }
+      if(!tap)throw new Error('No canvas tap for Bridge station '+id);
+      for(const type of ['pointerdown','pointerup']){
+        const ev=new PointerEvent(type,{clientX:r.left+tap.sx,clientY:r.top+tap.sy,pointerId:1,bubbles:true});
+        Object.defineProperty(ev,'offsetX',{value:tap.sx});
+        Object.defineProperty(ev,'offsetY',{value:tap.sy});
+          c.dispatchEvent(ev);
+      }
+      const intent=L.intent&&{kind:L.intent.kind,node:L.intent.node};
+      const route=L.path?L.path.map(q=>q.slice()):[];
+      let a=actual();
+      for(const q of route){
+        const b={x:17.88*q[0]-8.94,z:11.92*q[1]-5.96};
+        const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/0.05));
+        for(let k=0;k<=n;k++)check({x:a.x+(b.x-a.x)*k/n,z:a.z+(b.z-a.z)*k/n},'samples');
+        a=b;
+      }
+      prev=actual();
+      for(let i=0;L.mode==='walk'&&i<4000;i++){
+        crew.stepLt(0.05);
+        const q=actual();check(q,'actualSamples');
+        if(inside(prev.x,prev.z,ring)!==inside(q.x,q.z,ring)){
+          const ax=Math.abs(q.x);
+          if(!(ax>=2.95&&ax<=4.2&&Math.abs(q.z+0.99)<0.2)){stats.crossings++;if(stats.bad.length<12)stats.bad.push({crossing:q});}
+        }
+        prev=q;
+      }
+      const end=actual();
+      const intentOk=!!intent&&(id==='lift'?intent.kind==='liftPanel':intent.kind==='use'&&intent.node===id);
+      stations.push({id,dist:+Math.hypot(end.x-st.x,end.z-st.z).toFixed(4),x:+end.x.toFixed(3),z:+end.z.toFixed(3),
+        good:intentOk&&route.length>0&&L.mode!=='walk'});
+      for(let k=0;k<12;k++)d3.drawDeck3D(0,0.05);
+      const rend=ltRender();
+      const seatName=seats[id];
+      if(seatName){
+        const poly=fp[seatName],cx=poly.reduce((s,q)=>s+q[0],0)/poly.length,cz=poly.reduce((s,q)=>s+q[1],0)/poly.length;
+        const y=['chair','fo','counsel'].includes(id)?0.15:['science2','engineering2'].includes(id)?0.3:0;
+        seating.push({id,anim:rend&&rend.anim,seat:rend&&rend.seat,x:rend&&+rend.x.toFixed(3),y:rend&&+rend.y.toFixed(3),z:rend&&+rend.z.toFixed(3),
+          good:!!rend&&rend.anim==='Sit'&&rend.seat===id&&Math.abs(Math.atan2(Math.sin(rend.yaw),Math.cos(rend.yaw)))<0.001&&
+          Math.hypot(rend.x-cx,rend.z-cz)<0.02&&Math.abs(rend.y-y)<0.001});
+      }else if(id!=='lift'&&id!=='lift2'){
+        const yaw={left:-Math.PI/2,right:Math.PI/2,down:0,up:Math.PI}[info.face];
+        seating.push({id,anim:rend&&rend.anim,yaw:rend&&+rend.yaw.toFixed(3),
+          good:!!rend&&rend.anim==='Work'&&Math.abs(Math.atan2(Math.sin(rend.yaw-yaw),Math.cos(rend.yaw-yaw)))<0.03});
+      }
+    }
+
+    reset();
+    const floorTests=[
+      ['well',0,2.7,0],['well aft',0,-2.1,0],
+      ['dais',0,0.4,0.15],['dais',0.8,1.0,0.15],
+      ['step',0,1.913,0.125],['step',0,2.193,0.05],
+      ['ring aft',0,-3.7,0.3],['ring port',-5.5,2.5,0.3],['ring stbd',5.5,2.5,0.3],
+    ];
+    for(const x of [-3.62,3.62])for(const t of [0.05,0.25,0.5,0.75,0.95])
+      floorTests.push([x<0?'ramp port':'ramp stbd',x,-0.98+1.4*t,0.3*(1-t)]);
+    const floors=floorTests.map(([name,x,z,want])=>{
+      [L.x,L.y]=pos(x,z);d3.drawDeck3D(0,0.05);
+      const c=ltRender();
+      return {name,y:c?+c.y.toFixed(4):null,want:+want.toFixed(4),good:!!c&&Math.abs(c.y-want)<0.002&&!d3.deck3dFootprintHit(x,z)};
+    });
+
+    // Ambient pilots and T'Ren sitting on their own chairs.
+    const amb=await import('/js/npc-ambient.js');
+    const crewSeats=[];
+    for(const [slot,seat] of [['conn','conn'],['ops','ops'],['tactical','science2'],['science','engineering2']]){
+      const n=__T.npcOf(slot);
+      if(!n)continue;
+      const saved={...n},nd=DECKS.bridge.nodes[seat];
+      reset();
+      Object.assign(n,{deck:'bridge',hidden:false,x:nd.x,y:nd.y,mode:'dwell',path:null,action:null,
+        spot:{id:'test-'+seat,x:nd.x,y:nd.y,face:'down',seat,action:null}});
+      // Other tests and visibility depend on roster; render immediately.
+      d3.drawDeck3D(0,0.05);
+      const c=d3.deck3dStatus().crewActive.find(c=>c.id===(n.occId||n.slot||n.who));
+      crewSeats.push({who:slot,seat,anim:c&&c.anim,good:!!c&&c.visible&&c.anim==='Sit'&&c.seat===seat&&Math.abs(c.yaw)<0.001});
+      for(const k of Object.keys(n))delete n[k];
+      Object.assign(n,saved);
+    }
+    const home=(await import('/js/data.js')).TREN.home;
+    [T.x,T.y]=[home.x,home.y];T.mode='home';T.path=null;T.t=1e6;
+    reset();[L.x,L.y]=pos(-2.7,3.3);
+    d3.drawDeck3D(0,0.05);
+    const tr=d3.deck3dStatus().crewActive.find(c=>c.id==='tren');
+    crewSeats.push({who:'tren',seat:'fo',anim:tr&&tr.anim,good:!!tr&&tr.anim==='Sit'&&tr.seat==='fo'&&Math.abs(tr.yaw)<0.001});
+
+    const blocked=pos(-0.02,-0.91);
+    const near=pm.nearestWalkablePoint('bridge',blocked[0],blocked[1]);
+    const spot=amb.resolveSpot('bridge',{x:blocked[0],y:blocked[1]});
+    const fallback=[near,[spot.x,spot.y]].every(q=>pm.isWalkable('bridge',q[0],q[1])&&
+      Math.hypot(17.88*(q[0]-blocked[0]),11.92*(q[1]-blocked[1]))<1.4);
+
+    return {stations,seating,floors,stats,crewSeats,fallback};
+  });
+  for(const s of result.stations)ok(s.good&&s.dist<=0.15,tag+' bridge sendTo '+s.id+': '+s.dist.toFixed(3)+' m at ('+s.x+', '+s.z+')'+(s.good?'':' '+JSON.stringify(s)));
+  const badSeats=result.seating.filter(s=>!s.good);
+  ok(!badSeats.length,tag+' bridge Lt seating/work: '+result.seating.filter(s=>s.seat).length+' seated south, '+
+    result.seating.filter(s=>!s.seat).length+' standing Work'+(badSeats.length?' '+JSON.stringify(badSeats):''));
+  ok(result.crewSeats.length===5&&result.crewSeats.every(s=>s.good),tag+' bridge crew seating '+JSON.stringify(result.crewSeats.filter(s=>!s.good).length?result.crewSeats:result.crewSeats.map(s=>s.who+':'+s.seat)));
+  ok(result.stats.samples>100&&result.stats.actualSamples>100&&result.stats.violations===0&&result.stats.crossings===0,
+    tag+' bridge walk-clip: route samples='+result.stats.samples+' actual='+result.stats.actualSamples+
+    ' violations='+result.stats.violations+' illegal ring crossings='+result.stats.crossings+' '+JSON.stringify(result.stats.bad));
+  ok(result.floors.every(f=>f.good),tag+' bridge floor Y: '+result.floors.filter(f=>f.good).length+'/'+result.floors.length+' '+
+    JSON.stringify(result.floors.map(f=>f.good?f.name+'='+f.y:f)));
+  ok(result.fallback,tag+' bridge blocked-target nearestWalkablePoint and ambient resolveSpot');
+
+  const framing=await p.evaluate(()=>{
+    __deck3d.resetDeck3DCam();__deck3d.drawDeck3D(0,0.05);
+    const safe=__deck3d.deck3dBridgeSafeArea(),out={safe,parts:{}},bad=[];
+    for(const [name,pts] of Object.entries(__deck3d.BRIDGE_FRAME_POINTS)){
+      const projected=pts.map(q=>__deck3d.deck3dProjectPoint(...q));
+      const good=projected.every(q=>q&&q.sx>=safe.left-1&&q.sx<=safe.right+1&&q.sy>=safe.top-1&&q.sy<=safe.bottom+1);
+      if(!good)bad.push(name);
+      out.parts[name]=projected.map(q=>q?[Math.round(q.sx),Math.round(q.sy)]:null);
+    }
+    out.bad=bad;return out;
+  });
+  ok(!framing.bad.length,tag+' bridge framing: whole room, both lifts and viewscreen inside HUD-safe area '+JSON.stringify(framing.safe)+(framing.bad.length?' '+JSON.stringify(framing):''));
+
+  if(SHOTS){
+    await p.evaluate(async()=>{
+      const L=__T.G.lt;L.mode='use';L.node='chair';L.path=null;L.intent=null;
+      L.x=(-0.02+8.94)/17.88;L.y=(-0.1+5.96)/11.92;
+      for(let i=0;i<12;i++)__deck3d.drawDeck3D(0,0.05);
+      (await import('/js/ui/hud.js')).updateHud();
+    });
+    await p.screenshot({path:OUT+'deck3d-bridge-'+tag+'.png'});
+  }
+  await p.evaluate(()=>{__T.G.lt.mode='idle';__T.G.lt.node=null;});
+
+  const back=await ride('engineering','lift2');
+  await waitRoom('engineering');
+  const eng=await p.evaluate(async()=>{
+    const pm=await import('/js/path.js'),{DECKS}=await import('/js/data.js');
+    const L=__T.G.lt,crew=await import('/js/crew.js');
+    const before=__deck3d.deck3dStatus();
+    __T.sendUse('shield');
+    for(let i=0;L.mode==='walk'&&i<3000;i++)crew.stepLt(0.1);
+    __deck3d.drawDeck3D(0,0.05);
+    const q=__deck3d.deckTo3D(L.x,L.y),lt=__deck3d.deck3dStatus().crewActive.find(c=>c.id==='lt');
+    return {deck:L.deck,room:before.roomVisible,dist:Math.hypot(q.x+3.25,q.z-1.05),
+      engGrid:pm.getDeck3DPathing('engineering').cols,bridgeGrid:pm.getDeck3DPathing('bridge').cols,
+      ltY:lt&&lt.x!==undefined,lift:DECKS.engineering.lift.x};
+  });
+  ok(back.rode&&eng.deck==='engineering'&&eng.room==='engineering:loaded'&&eng.dist<0.15&&
+    Math.hypot(back.departure.x-5.103,back.departure.z+2.831)<0.15,
+    tag+' turbolift Bridge starboard door -> Engineering: '+JSON.stringify(eng));
+
+  const again=await ride('bridge');
+  if(!again.rode)console.log('RIDE FAILED',JSON.stringify(again));
+  await waitRoom('bridge');
+  const againOk=await p.evaluate(async()=>{
+    const pm=await import('/js/path.js'),crew=await import('/js/crew.js'),L=__T.G.lt;
+    __T.sendUse('tactical');
+    for(let i=0;L.mode==='walk'&&i<3000;i++)crew.stepLt(0.1);
+    __deck3d.drawDeck3D(0,0.05);
+    const q=__deck3d.deckTo3D(L.x,L.y);
+    return {deck:L.deck,room:__deck3d.deck3dStatus().roomVisible,dist:+Math.hypot(q.x+0.018,q.z+3.516).toFixed(4),
+      y:__deck3d.deck3dStatus().crewActive.find(c=>c.id==='lt').y};
+  });
+  ok(again.rode&&againOk.deck==='bridge'&&againOk.room==='bridge:loaded'&&againOk.dist<0.15&&Math.abs(againOk.y-0.3)<0.001,
+    tag+' turbolift Engineering -> Bridge again: '+JSON.stringify(againOk));
+  ok(bridgeReqs.filter(u=>u.endsWith('/bridge.glb')).length===1,tag+' bridge.glb cached across return visits');
+  await p.evaluate(()=>{__T.app.paused=window.__bridgePrevPaused;});
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: CHROME_ARGS });
 
@@ -154,7 +442,7 @@ async function checkStationWalks(p, is3d, tag) {
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
     const deck3dReqs = [], errs = [];
-    p.on('request', r => { if (r.url().includes('deck3d.js') || r.url().includes('assets/3d/decks/') || r.url().includes('space_bg_v9')) deck3dReqs.push(r.url()); });
+    p.on('request', r => { if (r.url().includes('deck3d.js') || r.url().includes('bridge3d.js') || r.url().includes('assets/3d/decks/') || r.url().includes('space_bg_v9')) deck3dReqs.push(r.url()); });
     p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     p.on('pageerror', e => errs.push(e.message));
     p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
@@ -171,6 +459,14 @@ async function checkStationWalks(p, is3d, tag) {
     ok(deck3dReqs.length === 0, 'default load: 0 requests to deck3d.js / assets/3d/decks/ / space_bg_v9 (got ' + deck3dReqs.length + ')');
     ok(!st.hasClass && st.d3dHidden && !st.d2dHidden, 'default load: 2D deck active, #deck3d hidden');
     await checkStationWalks(p, false, 'default 2D');
+    await p.evaluate(() => { const L = __T.G.lt; L.deck = 'bridge'; L.x = 0.2104; L.y = 0.275; L.mode = 'idle'; L.path = null; });
+    await sleep(300);
+    const defaultBridge = await p.evaluate(async () => {
+      const pm = await import('/js/path.js'), { DECKS } = await import('/js/data.js');
+      return { on: document.body.classList.contains('deck3d-on'), grid: !!pm.getDeck3DPathing('bridge'), tactic: DECKS.bridge.nodes.tactical.y };
+    });
+    ok(!defaultBridge.on && !defaultBridge.grid && defaultBridge.tactic === 0.2672 && deck3dReqs.length === 0,
+      'default Bridge: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
     ok(errs.length === 0, 'default load: 0 console/page/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();
   }
@@ -181,7 +477,8 @@ async function checkStationWalks(p, is3d, tag) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mob ? 2 : 1, isMobile: mob, hasTouch: mob });
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
-    const errs = [], bgReqs = [];
+    const errs = [], bgReqs = [], bridgeReqs = [];
+    p.on('request', r => { if (/bridge3d\.js|assets\/3d\/decks\/bridge/.test(r.url())) bridgeReqs.push(r.url()); });
     p.on('request', r => { if (r.url().includes('space_bg_v9.webp')) bgReqs.push(r.url()); });
     p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     p.on('pageerror', e => errs.push(e.message));
@@ -304,14 +601,14 @@ async function checkStationWalks(p, is3d, tag) {
       tag + ' decks3d=1: tap triggers Lt action (mode=' + tapRes.mode + ', pathLen=' + tapRes.pathLen + ')');
 
     // Deck switch fallback test
-    await p.evaluate(() => { __T.G.lt.deck = 'bridge'; });
+    await p.evaluate(() => { __T.G.lt.deck = 'medical'; });
     await sleep(250);
     const onBridge = await p.evaluate(() => ({
       hasClass: document.body.classList.contains('deck3d-on'),
       d3dHidden: document.getElementById('deck3d').hidden,
       d2dHidden: document.getElementById('deck').hidden,
     }));
-    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> bridge falls back to 2D');
+    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> medical falls back to 2D');
 
     await p.evaluate(() => { __T.G.lt.deck = 'engineering'; });
     await sleep(250);
@@ -321,6 +618,8 @@ async function checkStationWalks(p, is3d, tag) {
       d2dHidden: document.getElementById('deck').hidden,
     }));
     ok(backEng.hasClass && !backEng.d3dHidden && backEng.d2dHidden, tag + ' deck switch -> engineering restores 3D');
+
+    await checkBridge(p, tag, bridgeReqs);
 
     ok(errs.length === 0, tag + ' decks3d=1: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();

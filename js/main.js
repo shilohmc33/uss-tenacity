@@ -89,12 +89,12 @@ function ensureDeck3D() {
   }
   return null;
 }
-function useDeck3D() { return deck3dWanted() && !_d3dFail && G.lt.deck === "engineering" && !G.lt.lift; }
+function useDeck3D() { return deck3dWanted() && !_d3dFail && (G.lt.deck === "engineering" || G.lt.deck === "bridge") && !G.lt.lift; }
 function deck3dActive() { return !!(document.body.classList.contains("deck3d-on") && _d3d && _d3d.deck3dReady()); }
 function paintDeck(rt, dt) {
   if (deck3dCv && useDeck3D()) {
     const m = ensureDeck3D();
-    if (m && m.deck3dReady() && !m.deck3dFailed()) {
+    if (m && m.deck3dReady() && !m.deck3dFailed() && m.deck3dPrepare(G.lt.deck)) {
       deck3dCv.hidden = false; deckCv.hidden = true;
       document.body.classList.add("deck3d-on");
       m.resizeDeck3D();

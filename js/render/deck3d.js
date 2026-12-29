@@ -6,8 +6,10 @@ import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
 import * as SkeletonUtils from "../vendor/three/SkeletonUtils.js";
 import { G } from "../state.js";
 import { DECKS, SYSTEMS, NODEMAP } from "../data.js";
-import { EN } from "../roster.js";
-import { setDeck3DPathing, snapToFloor } from "../path.js";
+import { EN, BR } from "../roster.js";
+import { tren, trenSeat } from "../npc.js";
+import { setDeck3DPathing, snapToFloor, findPath, nearestWalkablePoint } from "../path.js";
+import { TREN } from "../data.js";
 import { ambientOnDeck, ltChatPartner, seatedOn, setDeck3DConsoles } from "../npc-ambient.js";
 
 const ASSET_BASE = "assets/3d/decks/";
@@ -20,23 +22,30 @@ const CREW_URLS = {
 };
 const MAX_DPR = 2;
 
-// 2D normalized deck coords (fx, fy) <-> 3D Main Engineering room meters (x, z)
-const MAP_AX = 17.88, MAP_BX = -9.375;
-const MAP_AZ = 11.888, MAP_BZ = -5.801;
+// 2D normalized deck coords (fx, fy) <-> 3D room meters (x, z), per deck.
+export const DECK_MAPS = {
+  engineering: { ax: 17.88, bx: -9.375, az: 11.888, bz: -5.801, x0: -7.22, x1: 7.22, z0: -5.12, z1: 5.44 },
+  bridge:      { ax: 17.88, bx: -8.94,  az: 11.92,  bz: -5.96,  x0: -8.10, x1: 8.10, z0: -4.30, z1: 3.62 },
+};
+const currentDeck = () => G.lt.deck === "bridge" ? "bridge" : "engineering";
+const mapOf = deck => DECK_MAPS[deck] || DECK_MAPS.engineering;
 
-export function deckTo3D(fx, fy) {
+export function deckTo3D(fx, fy, deck = currentDeck()) {
+  const m = mapOf(deck);
   return {
-    x: clamp(MAP_AX * fx + MAP_BX, -7.22, 7.22),
-    z: clamp(MAP_AZ * fy + MAP_BZ, -5.12, 5.44),
+    x: clamp(m.ax * fx + m.bx, m.x0, m.x1),
+    z: clamp(m.az * fy + m.bz, m.z0, m.z1),
   };
 }
 
-export function world3DToDeck(x, z) {
+export function world3DToDeck(x, z, deck = currentDeck()) {
+  const m = mapOf(deck);
   return [
-    clamp((x - MAP_BX) / MAP_AX, 0.02, 0.98),
-    clamp((z - MAP_BZ) / MAP_AZ, 0.02, 0.98),
+    clamp((x - m.bx) / m.ax, 0.02, 0.98),
+    clamp((z - m.bz) / m.az, 0.02, 0.98),
   ];
 }
+function floorY(x, z, deck = currentDeck()) { return deck === "bridge" && bridge ? bridge.floor(x, z) : 0; }
 
 // ---------- Main Engineering v9 3D Solid Footprints & Walk Grid (0.26m crew radius) ----------
 const CREW_RADIUS = 0.26;
@@ -104,7 +113,8 @@ const SOLIDS_V9 = [
   { name: "EExt",            dist: (x, z) => distRect(x, z, 7.48, 7.82, 5.69, 6.05) },
 ];
 
-export function deck3dFootprintHit(x, z, pad = CREW_RADIUS) {
+export function deck3dFootprintHit(x, z, pad = CREW_RADIUS, deck = currentDeck()) {
+  if (deck === "bridge") return bridge ? bridge.hit(x, z, pad) : "Bridge not loaded";
   if (x < INTERIOR.x0 + pad || x > INTERIOR.x1 - pad || z < INTERIOR.z0 + pad || z > INTERIOR.z1 - pad) {
     return "InteriorWall";
   }
@@ -114,12 +124,13 @@ export function deck3dFootprintHit(x, z, pad = CREW_RADIUS) {
   return null;
 }
 
-function isClear3D(x, z) { return deck3dFootprintHit(x, z, CREW_RADIUS) === null; }
-function isClearFrac(fx, fy) { return isClear3D(MAP_AX * fx + MAP_BX, MAP_AZ * fy + MAP_BZ); }
+function isClear3D(x, z) { return deck3dFootprintHit(x, z, CREW_RADIUS, "engineering") === null; }
+const ENG = DECK_MAPS.engineering;
+function isClearFrac(fx, fy) { return isClear3D(ENG.ax * fx + ENG.bx, ENG.az * fy + ENG.bz); }
 
 function clearSegmentFrac(fx0, fy0, fx1, fy1) {
-  const x0 = MAP_AX * fx0 + MAP_BX, z0 = MAP_AZ * fy0 + MAP_BZ;
-  const x1 = MAP_AX * fx1 + MAP_BX, z1 = MAP_AZ * fy1 + MAP_BZ;
+  const x0 = ENG.ax * fx0 + ENG.bx, z0 = ENG.az * fy0 + ENG.bz;
+  const x1 = ENG.ax * fx1 + ENG.bx, z1 = ENG.az * fy1 + ENG.bz;
   const d = Math.hypot(x1 - x0, z1 - z0);
   const steps = Math.max(1, Math.ceil(d / 0.08));
   for (let i = 0; i <= steps; i++) {
@@ -132,7 +143,9 @@ function clearSegmentFrac(fx0, fy0, fx1, fy1) {
 let pathing3DApplied = false;
 let grid3Stats = { cols: GRID3_COLS, rows: GRID3_ROWS, walkable: 0, blocked: 0 };
 
-export function deck3dGridStats() { return { ...grid3Stats }; }
+export function deck3dGridStats(deck = currentDeck()) {
+  return { ...(deck === "bridge" && bridge ? bridge.stats : grid3Stats) };
+}
 
 // Exact v9 3D marker positions for stations
 const STATION_3D = {
@@ -181,7 +194,7 @@ function applyEngineering3DPathing() {
   });
 
   // 2. Align Engineering nodes, lift, systems, and ambient spots to v9 3D stands (only when ?decks3d=1 is active)
-  const f = (x, z) => world3DToDeck(x, z);
+  const f = (x, z) => world3DToDeck(x, z, "engineering");
   const dk = DECKS.engineering;
   const setNode = (id, sx, sz, mx, mz) => {
     const n = dk.nodes[id]; if (!n) return;
@@ -250,6 +263,79 @@ function applyEngineering3DPathing() {
   }
 }
 
+let bridge = null, bridgeMod = null, bridgeGroup = null, bridgeStarted = false, bridgeFailed = false;
+let engineeringStarted = false, renderedDeck = null;
+let bridgeBadges = [];
+
+function applyBridge3DPathing() {
+  const dk = DECKS.bridge, S = bridgeMod.BRIDGE_STATIONS;
+  const f = (x, z) => world3DToDeck(x, z, "bridge");
+  setDeck3DPathing("bridge", { ...bridge.pathing, deck: "bridge" });
+  for (const [id, s] of Object.entries(S)) {
+    const [x, y] = f(s.x, s.z), [mx, my] = f(s.marker[0], s.marker[1]);
+    const targets = [];
+    if (id === "lift") targets.push(dk.lift);
+    else {
+      if (id === "lift2") targets.push(dk.lift2);
+      if (dk.nodes[id]) targets.push(dk.nodes[id]);
+    }
+    for (const n of targets) {
+      n.x = x; n.y = y; n.mx = mx; n.my = my;
+      const seat = bridge.seats[id];
+      if (seat) {
+        n.face = "down";
+        n.seat = { ...(n.seat || {}), at: f(seat.x, seat.z), face: "down", stand: [x, y], hip: n.seat?.hip || { down: [0, 0], up: [0, 0] } };
+      } else if (dk.nodes[id] === n) n.face = s.face;
+    }
+  }
+  const place = (spot, id) => {
+    if (!spot) return;
+    const s = S[id];
+    [spot.x, spot.y] = f(s.x, s.z);
+    spot.face = s.face;
+    if (s.seat) spot.seat = id;
+  };
+  place(TREN.home, "fo");
+  place(TREN.stations[0], "tactical");
+  place(TREN.stations[1], "engineering2");
+  place(TREN.stations[2], "science2");
+  // T'Ren's home remains a seat at the first officer's chair.
+  tren.x = TREN.home.x; tren.y = TREN.home.y; tren.dir = "down";
+  tren.mode = "home"; tren.spot = TREN.home; tren.path = null; tren.pathI = 0;
+
+  place(BR.helm, "conn"); place(BR.ops, "ops");
+  place(BR.portUp, "science2"); place(BR.stbdUp, "engineering");
+  place(BR.msdAft, "environment"); place(BR.msdPort, "mission_ops");
+  [BR.floorP.x, BR.floorP.y] = f(-3.8, -3.65);
+  [BR.floorS.x, BR.floorS.y] = f(3.8, -3.65);
+
+  const consoles = ["msd", "tactical", "engineering", "mission_ops", "environment"].map(id => {
+    const s = S[id]; return [...f(s.x, s.z), s.face];
+  });
+  setDeck3DConsoles("bridge", consoles);
+
+  const L = G.lt;
+  if (L.deck === "bridge" && !L.lift) {
+    const n = L.mode === "use" && L.node && dk.nodes[L.node];
+    if (n) { L.x = n.x; L.y = n.y; }
+    else if (!bridge.pathing.isClearFrac(L.x, L.y)) snapToFloor(L);
+    if (L.mode === "walk" && L.intent) {
+      const it = L.intent;
+      const target = it.kind === "use" && dk.nodes[it.node] ? dk.nodes[it.node]
+        : it.kind === "liftPanel" || it.kind === "liftRide" ? (it.at ? null : dk.lift) : null;
+      if (target) {
+        const p = findPath("bridge", L.x, L.y, target.x, target.y);
+        if (p && p.length) { L.path = p; L.pathI = 0; }
+      } else if (L.path && L.path.length) {
+        const end = L.path[L.path.length - 1];
+        const dest = bridge.pathing.isClearFrac(end[0], end[1]) ? end : nearestWalkablePoint("bridge", end[0], end[1]);
+        const p = findPath("bridge", L.x, L.y, dest[0], dest[1]);
+        if (p) { L.path = p; L.pathI = 0; }
+      }
+    }
+  }
+}
+
 let renderer = null, scene = null, camera = null;
 let ready = false, failed = false, roomLoaded = false, bgLoaded = false, loadingStarted = false;
 let canvas = null, vw = 1, vh = 1, dpr = 1;
@@ -309,18 +395,31 @@ function identifyCrewModel(root) {
 }
 
 export function deck3dReady() { return !!(ready && renderer && !failed); }
+export function deck3dPrepare(deck) {
+  if (!deck3dReady()) return false;
+  syncDeckRoom(deck);
+  if (deck === "bridge") return !!(bridge && bridgeGroup && !bridgeFailed);
+  return true;
+}
 export function deck3dFailed() { return failed; }
 export function deck3dStatus() {
   return {
     ready: deck3dReady(),
     failed,
-    roomLoaded,
+    deck: currentDeck(),
+    roomLoaded: currentDeck() === "bridge" ? !!bridgeGroup : roomLoaded,
+    roomVisible: renderedDeck,
     bgLoaded,
-    grid3: grid3Stats,
+    grid3: deck3dGridStats(),
     crewTemplates: [...crewTemplates.keys()],
     crewActive: [...crewInstances.keys()].map(id => {
       const c = crewInstances.get(id);
-      return { id, rig: c.rigKey, source: c.sourceKey, model: identifyCrewModel(c.root), anim: c.curAnim, x: +c.x.toFixed(2), z: +c.z.toFixed(2) };
+      const base = { id, rig: c.rigKey, source: c.sourceKey, model: identifyCrewModel(c.root), anim: c.curAnim, x: +c.x.toFixed(2), z: +c.z.toFixed(2) };
+      if (currentDeck() === "bridge") Object.assign(base, {
+        visible: c.root.visible, x: c.root.position.x, y: c.root.position.y, z: c.root.position.z,
+        yaw: c.root.rotation.y, seat: c.seat || null,
+      });
+      return base;
     }),
   };
 }
@@ -454,10 +553,10 @@ export function initDeck3D(cv) {
   repairRing.visible = false;
   fxRoot.add(repairRing);
 
-  applyEngineering3DPathing();
   ready = true;
   resizeDeck3D();
   loadAssets();
+  syncDeckRoom(currentDeck());
   return true;
 }
 
@@ -466,6 +565,24 @@ function loadAssets() {
   loadingStarted = true;
   const loader = new GLTFLoader();
 
+  for (const [key, url] of Object.entries(CREW_URLS)) {
+    loader.load(url, gltf => {
+      gltf.scene.traverse(o => {
+        if (o.isSkinnedMesh || o.isMesh) o.frustumCulled = false;
+      });
+      crewTemplates.set(key, { scene: gltf.scene, animations: gltf.animations || [] });
+    }, undefined, err => {
+      crewFailed.add(key);
+      console.warn(`[deck3d] crew GLB (${key}) load failed:`, err);
+    });
+  }
+}
+
+function loadEngineering() {
+  if (engineeringStarted) return;
+  engineeringStarted = true;
+  applyEngineering3DPathing();
+  const loader = new GLTFLoader();
   loader.load(ROOM_URL, gltf => {
     roomGroup = gltf.scene;
     roomGroup.traverse(o => {
@@ -488,17 +605,77 @@ function loadAssets() {
     failed = true;
   });
 
-  for (const [key, url] of Object.entries(CREW_URLS)) {
-    loader.load(url, gltf => {
-      gltf.scene.traverse(o => {
-        if (o.isSkinnedMesh || o.isMesh) o.frustumCulled = false;
-      });
-      crewTemplates.set(key, { scene: gltf.scene, animations: gltf.animations || [] });
-    }, undefined, err => {
-      crewFailed.add(key);
-      console.warn(`[deck3d] crew GLB (${key}) load failed:`, err);
+}
+
+function loadBridge() {
+  if (bridgeStarted) return;
+  bridgeStarted = true;
+  Promise.all([
+    import("./bridge3d.js"),
+    fetch(ASSET_BASE + "bridge_footprints.json").then(r => {
+      if (!r.ok) throw new Error("Bridge footprints HTTP " + r.status);
+      return r.json();
+    }),
+    new GLTFLoader().loadAsync(ASSET_BASE + "bridge.glb"),
+  ]).then(([mod, fp, gltf]) => {
+    bridgeMod = mod;
+    bridge = mod.createBridgeGeometry(fp, (x, z) => world3DToDeck(x, z, "bridge"), CREW_RADIUS);
+    bridgeGroup = gltf.scene;
+    bridgeGroup.traverse(o => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m && m.name && /LCARS/i.test(m.name) && m.emissiveIntensity != null) {
+          m.emissiveIntensity = Math.max(m.emissiveIntensity, 1.1);
+        }
+      }
     });
+    scene.add(bridgeGroup);
+    applyBridge3DPathing();
+    for (const id of ["lift", "lift2"]) {
+      const b = makeLabelSprite("TURBOLIFT");
+      const m = mod.BRIDGE_STATIONS[id].marker;
+      b.position.set(m[0], 2.95, -4.15);
+      fxRoot.add(b);
+      bridgeBadges.push(b);
+    }
+    renderedDeck = null;
+    syncDeckRoom(currentDeck());
+  }).catch(err => {
+    console.warn("[deck3d] Bridge load failed:", err);
+    bridgeFailed = true;
+  });
+}
+
+function syncDeckRoom(deck) {
+  if (deck !== "bridge") deck = "engineering";
+  if (deck === "bridge") loadBridge(); else loadEngineering();
+  const room = deck === "bridge" ? bridgeGroup : roomGroup;
+  if (roomGroup) roomGroup.visible = deck === "engineering";
+  if (bridgeGroup) bridgeGroup.visible = deck === "bridge";
+  if (liftBadge) liftBadge.visible = deck === "engineering";
+  for (const b of bridgeBadges) b.visible = deck === "bridge";
+  const tag = deck + (room ? ":loaded" : ":loading");
+  if (renderedDeck !== tag) {
+    const prev = renderedDeck && renderedDeck.split(":")[0];
+    if (prev !== deck) {
+      camState.snapped = false;
+      camState.panX = 0; camState.panZ = 0; camState.zoom = 1;
+      camera.clearViewOffset();
+      for (const t of tapRipples) {
+        fxRoot.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.dispose();
+      }
+      tapRipples.length = 0;
+      for (const c of crewInstances.values()) { c.inited = false; c.seat = null; }
+    }
+    renderedDeck = tag;
   }
+}
+
+export function deck3dFloorHeight(x, z, deck = currentDeck()) { return floorY(x, z, deck); }
+export function deck3dBridgeInfo() {
+  if (!bridge || !bridgeMod) return null;
+  return { stations: bridgeMod.BRIDGE_STATIONS, seats: bridge.seats, safe: bridgeSafe };
 }
 
 export function resizeDeck3D() {
@@ -537,7 +714,7 @@ export function spawnTapRipple3D(fx, fy) {
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(p.x, 0.06, p.z);
+  mesh.position.set(p.x, 0.06 + floorY(p.x, p.z), p.z);
   fxRoot.add(mesh);
   tapRipples.push({ mesh, t: 0 });
 }
@@ -635,8 +812,30 @@ function faceDirToYaw(dir) {
 
 const NE_CON_YAW = Math.atan2(3.05 - 2.28, -2.05 - (-1.38));
 
+function placeOnBridgeSeat(inst, id) {
+  const seat = bridge && bridge.seats[id];
+  if (!seat) return false;
+  inst.root.position.set(seat.x, seat.y, seat.z);
+  inst.yaw = 0;
+  inst.seat = id;
+  return true;
+}
+
+function bridgeAmbientSeat(n) {
+  const L = G.lt, sp = n.spot;
+  if (!sp || !sp.seat || !bridge.seats[sp.seat] || n.mode !== "dwell") return null;
+  if (L.deck === "bridge" && L.node === sp.seat && (L.mode === "use" || L.mode === "walk")) return null;
+  if (L.deck === "bridge" && L.mode === "walk" && L.intent && L.intent.node === sp.seat) return null;
+  const st = bridgeMod.BRIDGE_STATIONS[sp.seat], p = deckTo3D(n.x, n.y, "bridge");
+  if (Math.hypot(p.x - st.x, p.z - st.z) > 0.20) return null;
+  // The captain remains in her seat; ambient crew stand if two would occupy the same chair.
+  if (sp.seat === "fo" && tren.mode === "home") return null;
+  return NODEMAP[sp.seat] || null;
+}
+
 function updateCrew(dt) {
   const L = G.lt;
+  const onBridge = currentDeck() === "bridge";
   const activeIds = new Set();
   const chatPartner = ltChatPartner();
 
@@ -650,10 +849,11 @@ function updateCrew(dt) {
       const vz = lt.inited && dt > 0.0001 ? (p.z - lt.z) / dt : 0;
       const spd = Math.hypot(vx, vz);
       lt.x = p.x; lt.z = p.z; lt.fx = L.x; lt.fy = L.y;
-      lt.root.position.set(p.x, 0, p.z);
+      lt.root.position.set(p.x, floorY(p.x, p.z), p.z);
+      lt.seat = null;
 
       let targetYaw = lt.yaw;
-      const moving = L.mode === "walk" || spd > 0.12;
+      const moving = onBridge && bridge ? L.mode === "walk" : (L.mode === "walk" || spd > 0.12);
       const nd = L.mode === "use" && L.node ? NODEMAP[L.node] : null;
       const seated = !!(nd && nd.seat);
 
@@ -668,6 +868,8 @@ function updateCrew(dt) {
         const s = SYSTEMS[L.repairSys];
         const mp = deckTo3D(s.mx, s.my);
         targetYaw = Math.atan2(mp.x - p.x, mp.z - p.z);
+      } else if (L.mode === "use" && nd && onBridge) {
+        targetYaw = faceDirToYaw(nd.face);
       } else if (L.mode === "use" && nd) {
         const mp = deckTo3D(nd.mx, nd.my);
         if (Math.hypot(mp.x - p.x, mp.z - p.z) > 0.15) targetYaw = Math.atan2(mp.x - p.x, mp.z - p.z);
@@ -678,6 +880,7 @@ function updateCrew(dt) {
 
       if (!lt.inited) { lt.yaw = targetYaw; lt.inited = true; }
       else lt.yaw = lerpAngle(lt.yaw, targetYaw, 1 - Math.exp(-10 * dt));
+      if (onBridge && bridge && seated && !moving) placeOnBridgeSeat(lt, nd.id);
       lt.root.rotation.y = lt.yaw;
 
       if (moving) setCrewAnim(lt, "Walk", clamp(spd * 0.75, 0.85, 1.45));
@@ -691,11 +894,14 @@ function updateCrew(dt) {
 
   // 2. Ambient crew on Main Engineering (Okafor, Kovac, and any visitors)
   if (!L.lift) {
-    const npcs = ambientOnDeck("engineering");
-    for (const n of npcs) {
-      const id = n.occId || n.slot || n.who;
+    const npcs = ambientOnDeck(currentDeck()).slice();
+    if (onBridge && bridge) npcs.unshift({ bridgeTren: true });
+    for (const raw of npcs) {
+      const isTren = !!raw.bridgeTren;
+      const n = isTren ? tren : raw;
+      const id = isTren ? "tren" : n.occId || n.slot || n.who;
       activeIds.add(id);
-      const inst = ensureCrewInstance(id, rigKeyFor(id, n));
+      const inst = ensureCrewInstance(id, isTren ? (crewTemplates.has("okafor") || !crewFailed.has("okafor") ? "okafor" : "lt") : rigKeyFor(id, n));
       if (!inst) continue;
 
       const p = deckTo3D(n.x, n.y);
@@ -704,15 +910,27 @@ function updateCrew(dt) {
       const vz = inst.inited && dt > 0.0001 ? (p.z - inst.z) / dt : 0;
       const spd = Math.hypot(vx, vz);
       inst.x = p.x; inst.z = p.z;
-      inst.root.position.set(p.x, 0, p.z);
+      inst.root.position.set(p.x, floorY(p.x, p.z), p.z);
+      inst.seat = null;
 
-      const sn = seatedOn(n);
-      const moving = n.mode === "walk" || spd > 0.12;
+      let sn = seatedOn(n);
+      if (onBridge && bridge) {
+        sn = bridgeAmbientSeat(n);
+        if (isTren) {
+          const fo = NODEMAP.fo;
+          const ltTakes = L.deck === "bridge" && ((L.node === "fo" && (L.mode === "use" || L.mode === "walk")) ||
+            (L.mode === "walk" && L.intent && L.intent.node === "fo"));
+          sn = tren.mode === "home" && !ltTakes ? fo : null;
+        }
+      }
+      const moving = onBridge && bridge ? n.mode === "walk" : (n.mode === "walk" || spd > 0.12);
       const talkingToLt = (n.mode === "chat" && n.chatWith === L) || n.action === "talk";
 
       let targetYaw = inst.yaw;
       if (moving && spd > 0.08) {
         targetYaw = Math.atan2(vx, vz);
+      } else if (onBridge && sn) {
+        targetYaw = 0;
       } else if (talkingToLt) {
         const lp = deckTo3D(L.x, L.y);
         targetYaw = Math.atan2(lp.x - p.x, lp.z - p.z);
@@ -724,8 +942,14 @@ function updateCrew(dt) {
         targetYaw = faceDirToYaw(n.dir || n.face);
       }
 
+      if (onBridge && bridge && !moving && !sn && !talkingToLt && n.spot) {
+        const st = Object.values(bridgeMod.BRIDGE_STATIONS).find(s => !s.seat &&
+          Math.hypot(s.x - p.x, s.z - p.z) < 0.20 && ["left", "right", "down"].includes(s.face));
+        if (st && (n.action === "computer" || (n.spot.action === "computer"))) targetYaw = faceDirToYaw(st.face);
+      }
       if (!inst.inited) { inst.yaw = targetYaw; inst.inited = true; }
       else inst.yaw = lerpAngle(inst.yaw, targetYaw, 1 - Math.exp(-10 * dt));
+      if (onBridge && bridge && sn && !moving) placeOnBridgeSeat(inst, sn.id);
       inst.root.rotation.y = inst.yaw;
 
       if (moving) setCrewAnim(inst, "Walk", clamp(spd * 0.75, 0.85, 1.45));
@@ -746,7 +970,7 @@ function updateCrew(dt) {
 function updateFx(t, dt) {
   // Warp core glow pulse
   const pulse = 0.85 + 0.25 * Math.sin(t * 2.2);
-  if (coreLight) coreLight.intensity = 2.6 + 0.9 * Math.sin(t * 2.2);
+  if (coreLight) coreLight.intensity = currentDeck() === "bridge" ? 0 : 2.6 + 0.9 * Math.sin(t * 2.2);
   for (const item of corePulseMats) {
     item.mat.emissiveIntensity = item.base * pulse;
   }
@@ -796,7 +1020,7 @@ function updateFx(t, dt) {
     if (G.lt.mode === "repair" && G.lt.repairSys && !G.lt.lift) {
       const p = deckTo3D(G.lt.x, G.lt.y);
       repairRing.visible = true;
-      repairRing.position.set(p.x, 0.06, p.z);
+      repairRing.position.set(p.x, 0.06 + floorY(p.x, p.z), p.z);
       const sc = 0.85 + 0.18 * Math.sin(t * 5);
       repairRing.scale.set(sc, sc, 1);
     } else {
@@ -822,7 +1046,94 @@ function updateFx(t, dt) {
   }
 }
 
+let bridgeSafe = { left: 0, top: 0, right: 1, bottom: 1 };
+let bridgeFit = null, bridgeFitKey = "";
+
+export function deck3dBridgeSafeArea() {
+  const c = canvas.getBoundingClientRect();
+  const safe = { left: 6, top: 6, right: vw - 6, bottom: vh - 6 };
+  for (const id of ["sceneTag", "deckTag", "taskPill", "redBanner", "battleHud", "playbar"]) {
+    const el = document.getElementById(id);
+    if (!el || el.hidden) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const top = r.top - c.top, bottom = r.bottom - c.top;
+    if (bottom <= 0 || top >= vh || r.right <= c.left || r.left >= c.right) continue;
+    if (id === "playbar") safe.bottom = Math.min(safe.bottom, top - 12);
+    else if ((top + bottom) / 2 < vh / 2) safe.top = Math.max(safe.top, bottom + 4);
+    else safe.bottom = Math.min(safe.bottom, top - 4);
+  }
+  return safe;
+}
+
+export const BRIDGE_FRAME_POINTS = {
+  room: [],
+  liftPort: [[-6.48, 0.3, -4.3], [-3.88, 0.3, -4.3], [-6.48, 2.76, -4.3], [-3.88, 2.76, -4.3]],
+  liftStbd: [[3.80, 0.3, -4.3], [6.40, 0.3, -4.3], [3.80, 2.76, -4.3], [6.40, 2.76, -4.3]],
+  viewscreen: [[-4.55, 0.04, 4.0], [4.55, 0.04, 4.0], [-4.55, 0.90, 4.0], [4.55, 0.90, 4.0]],
+};
+for (const x of [-8.42, 8.42]) {
+  BRIDGE_FRAME_POINTS.room.push([x, 0, -1.9], [x, 1.8, -1.9], [x, 0, 1.9], [x, 1.8, 1.9]);
+}
+for (const x of [-6.4, 6.4]) {
+  BRIDGE_FRAME_POINTS.room.push([x, 2.85, -4.62], [x, 0, 3.94]);
+}
+BRIDGE_FRAME_POINTS.room.push([0, 2.85, -4.62], [0, 0, 3.94]);
+
+function updateBridgeCamera() {
+  bridgeSafe = deck3dBridgeSafeArea();
+  const safe = bridgeSafe;
+  const key = [vw, vh, ...Object.values(safe).map(v => Math.round(v))].join(",");
+  if (key !== bridgeFitKey || !bridgeFit) {
+    const portrait = vh > vw;
+    // A higher camera in landscape keeps the rearward screen visible and fits short screens.
+    const dir = new THREE.Vector3(0, portrait ? 1.0 : 1.05, portrait ? 0.90 : 0.88).normalize();
+    const look = new THREE.Vector3(0, 0.8, -0.25);
+    camera.clearViewOffset();
+    const points = Object.values(BRIDGE_FRAME_POINTS).flat();
+    const measure = d => {
+      camera.position.copy(look).addScaledVector(dir, d);
+      camera.lookAt(look);
+      camera.updateMatrixWorld(true);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const q of points) {
+        const p = projectToScreen(q[0], q[1], q[2]);
+        if (!p) return null;
+        x0 = Math.min(x0, p.sx); x1 = Math.max(x1, p.sx);
+        y0 = Math.min(y0, p.sy); y1 = Math.max(y1, p.sy);
+      }
+      return { x0, x1, y0, y1 };
+    };
+    let lo = 4, hi = 110;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2, b = measure(mid);
+      if (b && b.x1 - b.x0 <= safe.right - safe.left && b.y1 - b.y0 <= safe.bottom - safe.top) hi = mid;
+      else lo = mid;
+    }
+    const b = measure(hi);
+    bridgeFit = {
+      dir, look, dist: hi,
+      offX: b ? (b.x0 + b.x1) / 2 - (safe.left + safe.right) / 2 : 0,
+      offY: b ? (b.y0 + b.y1) / 2 - (safe.top + safe.bottom) / 2 : 0,
+    };
+    bridgeFitKey = key;
+  }
+  const f = bridgeFit;
+  const look = f.look.clone();
+  look.x += camState.panX; look.z += camState.panZ;
+  camera.position.copy(look).addScaledVector(f.dir, f.dist / camState.zoom);
+  camera.lookAt(look);
+  // Shift the optical center into the unobstructed part of the canvas.
+  camera.setViewOffset(vw, vh, f.offX, f.offY, vw, vh);
+  camera.updateMatrixWorld(true);
+  camState.snapped = false;
+}
+
 function updateCamera(dt) {
+  if (currentDeck() === "bridge" && bridge) { updateBridgeCamera(); return; }
+  if (camera.view && camera.view.enabled) camera.clearViewOffset();
   const portrait = vh > vw;
   const lp = deckTo3D(G.lt.x, G.lt.y);
 
@@ -864,6 +1175,7 @@ function updateCamera(dt) {
 
 export function drawDeck3D(rt, dt) {
   if (!ready || !renderer || failed) return;
+  syncDeckRoom(currentDeck());
   const cdt = Math.min(Math.max(dt || 0, 0), 0.05);
   tAcc += cdt;
   resizeDeck3D();
@@ -892,7 +1204,7 @@ export function deck3dProjectPoint(x, y, z) { return projectToScreen(x, y, z); }
 export function deck3dWorldToClient(wx, wy) {
   if (!camera || !canvas) return null;
   const p = deckTo3D(wx / 960, wy / 640);
-  const sc = projectToScreen(p.x, 1.0, p.z);
+  const sc = projectToScreen(p.x, 1.0 + floorY(p.x, p.z), p.z);
   if (!sc) return null;
   const r = canvas.getBoundingClientRect();
   return { x: r.left + sc.sx, y: r.top + sc.sy };
@@ -903,8 +1215,56 @@ export function deck3dWorldToClient(wx, wy) {
  *  - a direct hit { hit: { kind, id }, fx, fy } for faults / stations / turbolift
  *  - or a floor-plane walk coordinate { hit: null, fx, fy }
  */
+function pickBridge3D(sx, sy) {
+  const S = bridgeMod.BRIDGE_STATIONS, dk = DECKS.bridge;
+  // Smaller radius on phones, where the whole bridge and its adjacent seats are tightly packed.
+  const tapR = clamp(vw / 17, 16, 46);
+  let best = null, bd = tapR;
+  for (const [id, s] of Object.entries(S)) {
+    const m = s.marker3;
+    const samples = [[m[0], m[1], m[2]]];
+    if (id === "lift" || id === "lift2") samples.push([m[0], 0.85, m[2]]);
+    if (s.seat) samples.push([s.x, bridge.floor(s.x, s.z), s.z]);
+    for (const q of samples) {
+      const sc = projectToScreen(q[0], q[1], q[2]);
+      if (!sc) continue;
+      const d = Math.hypot(sc.sx - sx, sc.sy - sy);
+      if (d < bd) {
+        bd = d;
+        const n = id === "lift" ? dk.lift : dk.nodes[id];
+        best = { hit: id === "lift" ? { kind: "lift" } : { kind: "use", id }, fx: n.x, fy: n.y };
+      }
+    }
+  }
+  if (best) return best;
+  for (const inst of crewInstances.values()) {
+    if (!inst.root.visible || inst.fx == null) continue;
+    const base = inst.root.position;
+    for (const yy of [0.9, 1.45]) {
+      const sc = projectToScreen(base.x, base.y + yy, base.z);
+      if (sc && Math.hypot(sc.sx - sx, sc.sy - sy) < Math.min(40, tapR)) {
+        return { hit: null, fx: inst.fx, fy: inst.fy };
+      }
+    }
+  }
+  _ndc.set((sx / vw) * 2 - 1, -(sy / vh) * 2 + 1);
+  _raycaster.setFromCamera(_ndc, camera);
+  // Iterate the ray against the raised floor so taps on the aft ring land under the pointer.
+  let h = 0, hit = null;
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  for (let i = 0; i < 4; i++) {
+    plane.constant = -h;
+    hit = _raycaster.ray.intersectPlane(plane, _hitPt);
+    if (!hit) return null;
+    h = bridge.floor(_hitPt.x, _hitPt.z);
+  }
+  const [fx, fy] = world3DToDeck(_hitPt.x, _hitPt.z, "bridge");
+  return { hit: null, fx, fy };
+}
+
 export function pickDeck3D(sx, sy) {
   if (!camera || !vw || !vh) return null;
+  if (currentDeck() === "bridge") return bridge ? pickBridge3D(sx, sy) : null;
   const dk = DECKS.engineering;
   const TAP_R = 46;
   let best = null, bd = TAP_R;
