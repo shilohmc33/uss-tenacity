@@ -1,4 +1,4 @@
-// Phase 2: Three.js 3D Main Engineering deck + Pass 9 animated crew.
+// Phase 2: Three.js 3D Main Engineering deck (v9) + animated crew.
 // Strictly lazy-loaded only when ?decks3d=1 is active and player is in Main Engineering.
 // Vendored ES modules; no CDN, no import map.
 import * as THREE from "../vendor/three/three.module.min.js";
@@ -6,10 +6,13 @@ import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
 import * as SkeletonUtils from "../vendor/three/SkeletonUtils.js";
 import { G } from "../state.js";
 import { DECKS, SYSTEMS, NODEMAP } from "../data.js";
-import { ambientOnDeck, ltChatPartner, seatedOn } from "../npc-ambient.js";
+import { EN } from "../roster.js";
+import { setDeck3DPathing, snapToFloor } from "../path.js";
+import { ambientOnDeck, ltChatPartner, seatedOn, setDeck3DConsoles } from "../npc-ambient.js";
 
 const ASSET_BASE = "assets/3d/decks/";
 const ROOM_URL = ASSET_BASE + "main_engineering.glb";
+const BG_URL = ASSET_BASE + "space_bg_v9.webp";
 const CREW_URLS = {
   lt: ASSET_BASE + "crew_lt.glb",
   okafor: ASSET_BASE + "crew_okafor.glb",
@@ -18,40 +21,245 @@ const CREW_URLS = {
 const MAX_DPR = 2;
 
 // 2D normalized deck coords (fx, fy) <-> 3D Main Engineering room meters (x, z)
-// Fitted against build_engineering_v6.py station markers & DECKS.engineering nodes.
 const MAP_AX = 17.88, MAP_BX = -9.375;
 const MAP_AZ = 11.888, MAP_BZ = -5.801;
 
-// Exact 3D marker positions for stations (from build_engineering_v6.py, Blender Y -> -Z)
+export function deckTo3D(fx, fy) {
+  return {
+    x: clamp(MAP_AX * fx + MAP_BX, -7.22, 7.22),
+    z: clamp(MAP_AZ * fy + MAP_BZ, -5.12, 5.44),
+  };
+}
+
+export function world3DToDeck(x, z) {
+  return [
+    clamp((x - MAP_BX) / MAP_AX, 0.02, 0.98),
+    clamp((z - MAP_BZ) / MAP_AZ, 0.02, 0.98),
+  ];
+}
+
+// ---------- Main Engineering v9 3D Solid Footprints & Walk Grid (0.26m crew radius) ----------
+const CREW_RADIUS = 0.26;
+const GRID3_COLS = 120;
+const GRID3_ROWS = 80;
+const INTERIOR = { x0: -7.48, x1: 7.48, z0: -5.38, z1: 5.70 };
+
+function distRect(x, z, x0, x1, z0, z1) {
+  const dx = Math.max(x0 - x, 0, x - x1);
+  const dz = Math.max(z0 - z, 0, z - z1);
+  return Math.hypot(dx, dz);
+}
+
+function distRotRectBlender(x, z, cx, cy, sx, sy, deg) {
+  const bx = x - cx, by = (-z) - cy;
+  const r = -deg * Math.PI / 180;
+  const c = Math.cos(r), s = Math.sin(r);
+  const lx = bx * c - by * s;
+  const ly = bx * s + by * c;
+  const dx = Math.max(Math.abs(lx) - sx * 0.5, 0);
+  const dy = Math.max(Math.abs(ly) - sy * 0.5, 0);
+  return Math.hypot(dx, dy);
+}
+
+function distArcBlender(x, z, cx, cy, r0, r1, a0Deg, a1Deg) {
+  const bx = x - cx, by = (-z) - cy;
+  const r = Math.hypot(bx, by);
+  let a = Math.atan2(by, bx) * 180 / Math.PI;
+  const mid = (a0Deg + a1Deg) * 0.5;
+  while (a - mid > 180) a -= 360;
+  while (a - mid < -180) a += 360;
+  if (a >= a0Deg && a <= a1Deg) {
+    if (r < r0) return r0 - r;
+    if (r > r1) return r - r1;
+    return 0;
+  }
+  const edgeDist = deg => {
+    const rad = deg * Math.PI / 180;
+    const ux = Math.cos(rad), uy = Math.sin(rad);
+    const t = Math.max(r0, Math.min(r1, bx * ux + by * uy));
+    return Math.hypot(bx - t * ux, by - t * uy);
+  };
+  return Math.min(edgeDist(a0Deg), edgeDist(a1Deg));
+}
+
+// Solid footprints in Three.js (x, z) (z = -BlenderY), before 0.26m inflation
+const SOLIDS_V9 = [
+  { name: "WarpCore",        dist: (x, z) => Math.max(0, Math.hypot(x - (-0.35), z - (-1.05)) - 1.95) },
+  { name: "MSD",             dist: (x, z) => distRect(x, z, -1.74, 1.04, 1.31, 2.73) },
+  { name: "Core_MSD_Bridge", dist: (x, z) => distRect(x, z, -1.10, 0.40, 0.80, 1.31) },
+  { name: "PortCon",         dist: (x, z) => distArcBlender(x, z, -1.30, -0.65, 2.53, 3.28, 171, 229) },
+  { name: "PortNorthCon",    dist: (x, z) => distRotRectBlender(x, z, -4.15, 0.85, 0.84, 1.44, -22) },
+  { name: "StbdCon",         dist: (x, z) => distArcBlender(x, z, 0.55, -0.60, 2.38, 3.05, -47, 11) },
+  { name: "NECon",           dist: (x, z) => distRotRectBlender(x, z, 3.05, 2.05, 0.90, 1.56, 45) },
+  { name: "TorpedoBay",      dist: (x, z) => distRect(x, z, 4.62, 7.48, -2.28, 1.68) },
+  { name: "SouthCounter",    dist: (x, z) => distRect(x, z, -7.70, 3.48, 3.94, 4.60) },
+  { name: "WestCrates",      dist: (x, z) => distRect(x, z, -7.49, -6.78, -1.07, 2.62) },
+  { name: "NorthCabs",       dist: (x, z) => distRect(x, z, -3.66, -1.90, -5.38, -4.88) },
+  { name: "NEStorage",       dist: (x, z) => distRect(x, z, 6.56, 7.28, -4.66, -4.04) },
+  { name: "TransWallE",      dist: (x, z) => distRect(x, z, -4.94, -4.66, -5.55, -3.04) },
+  { name: "TransWallS_W",    dist: (x, z) => distRect(x, z, -7.65, -6.71, -3.32, -3.04) },
+  { name: "TransWallS_E",    dist: (x, z) => distRect(x, z, -5.73, -4.79, -3.32, -3.04) },
+  { name: "SouthWall",       dist: (x, z) => distRect(x, z, -7.82, 7.82, 5.70, 6.04) },
+  { name: "WExt",            dist: (x, z) => distRect(x, z, -7.82, -7.48, 4.69, 6.05) },
+  { name: "EExt",            dist: (x, z) => distRect(x, z, 7.48, 7.82, 5.69, 6.05) },
+];
+
+export function deck3dFootprintHit(x, z, pad = CREW_RADIUS) {
+  if (x < INTERIOR.x0 + pad || x > INTERIOR.x1 - pad || z < INTERIOR.z0 + pad || z > INTERIOR.z1 - pad) {
+    return "InteriorWall";
+  }
+  for (let i = 0; i < SOLIDS_V9.length; i++) {
+    if (SOLIDS_V9[i].dist(x, z) < pad) return SOLIDS_V9[i].name;
+  }
+  return null;
+}
+
+function isClear3D(x, z) { return deck3dFootprintHit(x, z, CREW_RADIUS) === null; }
+function isClearFrac(fx, fy) { return isClear3D(MAP_AX * fx + MAP_BX, MAP_AZ * fy + MAP_BZ); }
+
+function clearSegmentFrac(fx0, fy0, fx1, fy1) {
+  const x0 = MAP_AX * fx0 + MAP_BX, z0 = MAP_AZ * fy0 + MAP_BZ;
+  const x1 = MAP_AX * fx1 + MAP_BX, z1 = MAP_AZ * fy1 + MAP_BZ;
+  const d = Math.hypot(x1 - x0, z1 - z0);
+  const steps = Math.max(1, Math.ceil(d / 0.08));
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps;
+    if (!isClear3D(x0 + (x1 - x0) * k, z0 + (z1 - z0) * k)) return false;
+  }
+  return true;
+}
+
+let pathing3DApplied = false;
+let grid3Stats = { cols: GRID3_COLS, rows: GRID3_ROWS, walkable: 0, blocked: 0 };
+
+export function deck3dGridStats() { return { ...grid3Stats }; }
+
+// Exact v9 3D marker positions for stations
 const STATION_3D = {
   core:    { x: -0.35, y: 1.05, z:  2.02 }, // MSD table / Warp Core console
   shield:  { x: -4.10, y: 1.05, z:  1.05 }, // Port shield console
-  torpbay: { x:  5.95, y: 1.05, z: -0.20 }, // East torpedo bay
+  stbdCon: { x:  3.35, y: 1.05, z:  1.05 }, // Starboard curved console
+  neCon:   { x:  3.05, y: 1.15, z: -2.05 }, // Upright NE kiosk
+  torpbay: { x:  6.08, y: 1.05, z: -0.30 }, // East torpedo bay
   locker:  { x:  0.40, y: 1.05, z:  4.55 }, // South parts locker
   pads:    { x: -6.22, y: 1.05, z: -4.24 }, // NW transporter pads
-  lift:    { x:  6.20, y: 1.35, z:  4.02 }, // SE turbolift vestibule
+  lift:    { x:  7.45, y: 1.35, z:  3.55 }, // East-wall turbolift
 };
 
 const FAULT_3D = {
-  warpcore:    { x: -0.35, y: 2.35, z:  1.85 },
+  warpcore:    { x: -0.35, y: 2.35, z:  2.02 },
   shields:     { x: -4.10, y: 2.15, z:  1.05 },
-  phasers:     { x:  5.60, y: 2.15, z: -0.20 },
+  phasers:     { x:  5.75, y: 2.15, z: -0.30 },
   eps:         { x: -0.80, y: 2.00, z:  4.55 },
   coolant:     { x: -0.35, y: 2.35, z: -0.45 },
   transporter: { x: -6.22, y: 2.15, z: -4.24 },
-  loader:      { x:  5.80, y: 2.15, z: -2.90 },
+  loader:      { x:  5.75, y: 2.15, z: -1.75 },
 };
 
+function applyEngineering3DPathing() {
+  if (pathing3DApplied) return;
+  pathing3DApplied = true;
+
+  // 1. Build 120x80 3D walk grid from inflated v9 solid footprints
+  const walk = new Uint8Array(GRID3_COLS * GRID3_ROWS);
+  let walkable = 0, blocked = 0;
+  for (let cy = 0; cy < GRID3_ROWS; cy++) {
+    for (let cx = 0; cx < GRID3_COLS; cx++) {
+      const fx = (cx + 0.5) / GRID3_COLS, fy = (cy + 0.5) / GRID3_ROWS;
+      const ok = isClearFrac(fx, fy) ? 1 : 0;
+      walk[cy * GRID3_COLS + cx] = ok;
+      if (ok) walkable++; else blocked++;
+    }
+  }
+  grid3Stats = { cols: GRID3_COLS, rows: GRID3_ROWS, walkable, blocked };
+  setDeck3DPathing("engineering", {
+    cols: GRID3_COLS,
+    rows: GRID3_ROWS,
+    walk,
+    isClearFrac,
+    clearSegmentFrac,
+  });
+
+  // 2. Align Engineering nodes, lift, systems, and ambient spots to v9 3D stands (only when ?decks3d=1 is active)
+  const f = (x, z) => world3DToDeck(x, z);
+  const dk = DECKS.engineering;
+  const setNode = (id, sx, sz, mx, mz) => {
+    const n = dk.nodes[id]; if (!n) return;
+    const [fx, fy] = f(sx, sz), [mfx, mfy] = f(mx, mz);
+    n.x = fx; n.y = fy; n.mx = mfx; n.my = mfy;
+  };
+  setNode("core",    -0.35,  3.15, -0.35,  2.02);
+  setNode("shield",  -3.25,  1.05, -4.10,  1.05);
+  setNode("torpbay",  4.22, -0.30,  6.08, -0.30);
+  setNode("locker",   0.40,  5.05,  0.40,  4.55);
+  setNode("pads",    -6.22, -4.24, -6.22, -4.24);
+  {
+    const [fx, fy] = f(6.55, 3.55), [mfx, mfy] = f(7.45, 3.55);
+    dk.lift.x = fx; dk.lift.y = fy; dk.lift.mx = mfx; dk.lift.my = mfy;
+  }
+
+  const setSys = (id, sx, sz, mx, mz) => {
+    const s = SYSTEMS[id]; if (!s) return;
+    const [fx, fy] = f(sx, sz), [mfx, mfy] = f(mx, mz);
+    s.x = fx; s.y = fy; s.mx = mfx; s.my = mfy;
+  };
+  setSys("warpcore",    -0.35,  3.15, -0.35,  2.02);
+  setSys("shields",     -3.25,  1.05, -4.10,  1.05);
+  setSys("phasers",      4.22, -0.30,  6.08, -0.30);
+  setSys("eps",         -0.80,  5.05, -0.80,  4.55);
+  setSys("coolant",     -0.35,  3.15, -0.35,  2.02);
+  setSys("transporter", -6.22, -4.24, -6.22, -4.24);
+  setSys("loader",       4.22, -1.75,  6.08, -1.75);
+
+  const setSpot = (sp, sx, sz, face) => {
+    if (!sp) return;
+    const [fx, fy] = f(sx, sz);
+    sp.x = fx; sp.y = fy;
+    if (face) sp.face = face;
+  };
+  setSpot(EN.portCon,  -3.25,  1.05, "left");
+  setSpot(EN.stbdCon,   2.55,  1.05, "right");
+  setSpot(EN.neCon,     2.28, -1.38, "up");
+  setSpot(EN.southW,   -1.15,  3.15, "up");
+  setSpot(EN.southE,    0.45,  3.15, "up");
+  setSpot(EN.lockerW,  -1.80,  5.05, "up");
+  setSpot(EN.lockerE,   1.60,  5.05, "up");
+  setSpot(EN.racks,     4.22, -1.20, "right");
+  setSpot(EN.pads,     -6.22, -4.24, "up");
+  setSpot(EN.padsDoor, -6.22, -2.55, "down");
+  setSpot(EN.corridor, -5.90,  0.80, "down");
+
+  // Keep consoleNear() in sync with the 3D console stands and re-snap already-spawned Engineering crew
+  const conList = [
+    [...f(-1.15,  3.15), "up"],
+    [...f( 0.45,  3.15), "up"],
+    [...f(-0.35,  3.15), "up"],
+    [...f(-3.25,  1.05), "left"],
+    [...f( 2.55,  1.05), "right"],
+    [...f( 2.28, -1.38), "up"],
+    [...f(-1.80,  5.05), "up"],
+    [...f( 0.40,  5.05), "up"],
+  ];
+  setDeck3DConsoles("engineering", conList);
+
+  // If Lt is currently in Engineering at an unwalkable spot (e.g. old 2D core y=0.6969 inside MSD), move to v9 core stand
+  if (G.lt.deck === "engineering" && !isClearFrac(G.lt.x, G.lt.y)) {
+    const [cx, cy] = f(-0.35, 3.15);
+    G.lt.x = cx; G.lt.y = cy; G.lt.face = "up";
+    snapToFloor(G.lt);
+  }
+}
+
 let renderer = null, scene = null, camera = null;
-let ready = false, failed = false, roomLoaded = false, loadingStarted = false;
+let ready = false, failed = false, roomLoaded = false, bgLoaded = false, loadingStarted = false;
 let canvas = null, vw = 1, vh = 1, dpr = 1;
 let roomGroup = null, crewRoot = null, fxRoot = null;
 let coreLight = null, alertLight = null, keyLight = null, hemiLight = null;
 const corePulseMats = [];
 
 const crewTemplates = new Map(); // key -> { scene, animations }
-const crewFailed = new Set(); // keys whose GLB load failed; only then may a fallback rig be used
-const crewInstances = new Map(); // id -> { root, mixer, actions, curAnim, yaw, x, z, lastFx, lastFy, rigKey }
+const crewFailed = new Set();    // keys whose GLB load failed; only then may a fallback rig be used
+const crewInstances = new Map(); // id -> { root, mixer, actions, curAnim, yaw, x, z, fx, fy, inited, rigKey, sourceKey }
 const faultSprites = new Map();  // sysKey -> Sprite
 const tapRipples = [];           // { mesh, t }
 let liftBadge = null;
@@ -86,47 +294,6 @@ function lerpAngle(cur, target, alpha) {
   return cur + wrapAngle(target - cur) * alpha;
 }
 
-export function deckTo3D(fx, fy) {
-  let x = MAP_AX * fx + MAP_BX;
-  let z = MAP_AZ * fy + MAP_BZ;
-
-  // Soft obstacle push-out so crew never clip into the MSD table or Warp Core base
-  // 1. Warp Core base cylinder at (-0.35, -1.05), radius 2.28m
-  const dxC = x - (-0.35), dzC = z - (-1.05);
-  const dC = Math.hypot(dxC, dzC);
-  if (dC < 2.28) {
-    const nx = dC > 0.001 ? dxC / dC : 0;
-    const nz = dC > 0.001 ? dzC / dC : 1;
-    x = -0.35 + nx * 2.28;
-    z = -1.05 + nz * 2.28;
-  }
-
-  // 2. MSD table box: x in [-1.85, 1.15], z in [1.18, 2.88]
-  if (x > -1.85 && x < 1.15 && z > 1.18 && z < 2.88) {
-    const dN = Math.abs(z - 1.18);
-    const dS = Math.abs(2.88 - z);
-    const dW = Math.abs(x - (-1.85));
-    const dE = Math.abs(1.15 - x);
-    const m = Math.min(dN, dS, dW, dE);
-    if (m === dS) z = 2.94;
-    else if (m === dN) z = 1.12;
-    else if (m === dW) x = -1.90;
-    else x = 1.20;
-  }
-
-  // Keep inside Main Engineering interior walls
-  x = clamp(x, -7.85, 7.85);
-  z = clamp(z, -5.85, 5.75);
-  return { x, z };
-}
-
-export function world3DToDeck(x, z) {
-  return [
-    clamp((x - MAP_BX) / MAP_AX, 0.02, 0.98),
-    clamp((z - MAP_BZ) / MAP_AZ, 0.02, 0.98),
-  ];
-}
-
 // Identify the cloned mesh itself. Hair vertex counts differ: v16 Lt 8616, Okafor 2196, Kovac 3902.
 function identifyCrewModel(root) {
   let hair = 0;
@@ -148,6 +315,8 @@ export function deck3dStatus() {
     ready: deck3dReady(),
     failed,
     roomLoaded,
+    bgLoaded,
+    grid3: grid3Stats,
     crewTemplates: [...crewTemplates.keys()],
     crewActive: [...crewInstances.keys()].map(id => {
       const c = crewInstances.get(id);
@@ -233,7 +402,17 @@ export function initDeck3D(cv) {
   canvas.addEventListener("webglcontextlost", ev => { ev.preventDefault(); failed = true; ready = false; });
 
   scene = new THREE.Scene();
+  // Fallback solid color until equirectangular space background loads (only under ?decks3d=1)
   scene.background = new THREE.Color(0x161d2b);
+  new THREE.TextureLoader().load(BG_URL, tex => {
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    scene.background = tex;
+    bgLoaded = true;
+  }, undefined, err => {
+    console.warn("[deck3d] space background load failed:", err);
+  });
+
   camera = new THREE.PerspectiveCamera(36, 1, 0.25, 120);
 
   // TNG/DS9 Main Engineering lighting: balanced overhead fill + warm key + cool rim + warp core pulse
@@ -261,9 +440,9 @@ export function initDeck3D(cv) {
   scene.add(crewRoot);
   scene.add(fxRoot);
 
-  // Subtle Turbolift label in SE vestibule
+  // Turbolift label at new east-wall flush spot
   liftBadge = makeLabelSprite("TURBOLIFT");
-  liftBadge.position.set(6.20, 2.65, 3.85);
+  liftBadge.position.set(7.20, 2.65, 3.55);
   fxRoot.add(liftBadge);
 
   // Subtle repair progress ring (hidden unless Lt is actively repairing)
@@ -275,6 +454,7 @@ export function initDeck3D(cv) {
   repairRing.visible = false;
   fxRoot.add(repairRing);
 
+  applyEngineering3DPathing();
   ready = true;
   resizeDeck3D();
   loadAssets();
@@ -332,7 +512,7 @@ export function resizeDeck3D() {
   renderer.setPixelRatio(dpr);
   renderer.setSize(vw, vh, false);
   camera.aspect = vw / vh;
-  camera.fov = vh > vw ? 43 : 35;
+  camera.fov = vh > vw ? 48 : 35;
   camera.updateProjectionMatrix();
 }
 
@@ -360,19 +540,6 @@ export function spawnTapRipple3D(fx, fy) {
   mesh.position.set(p.x, 0.06, p.z);
   fxRoot.add(mesh);
   tapRipples.push({ mesh, t: 0 });
-}
-
-// Artist preview stand for Okafor at the west curved console: Blender (-3.26, -1.10).
-// Pass 13 palms-down Work hands sit over the console pads ~0.14 m closer to the curved edge.
-// 2D port-console (0.2042, 0.4297) maps into the west corridor, so a stationary crew member
-// at that spot is placed on this approved stand instead. Blender Y -> three.js -Z.
-const PORT_CONSOLE_2D = { x: 0.2042, y: 0.4297 };
-const CURVED_STAND = { x: -3.3964, z: 1.1313, yaw: -78 * Math.PI / 180 };
-
-function atPortConsole(n) {
-  if (!n || n.x == null) return false;
-  if (n.spot && n.spot.id === "port-console") return true;
-  return Math.hypot(n.x - PORT_CONSOLE_2D.x, n.y - PORT_CONSOLE_2D.y) < 0.035;
 }
 
 function rigKeyFor(id, npc) {
@@ -435,6 +602,8 @@ function ensureCrewInstance(id, rigKey) {
     yaw: 0,
     x: 0,
     z: 0,
+    fx: null,
+    fy: null,
     inited: false,
     rigKey,
     sourceKey: picked.key,
@@ -457,12 +626,14 @@ function setCrewAnim(inst, name, timeScale = 1) {
 }
 
 function faceDirToYaw(dir) {
-  if (dir === "up") return Math.PI;      // -Z (north)
-  if (dir === "down") return 0;          // +Z (south)
+  if (dir === "up") return Math.PI;         // -Z (north)
+  if (dir === "down") return 0;             // +Z (south)
   if (dir === "right") return Math.PI / 2;  // +X (east)
   if (dir === "left") return -Math.PI / 2;  // -X (west)
   return 0;
 }
+
+const NE_CON_YAW = Math.atan2(3.05 - 2.28, -2.05 - (-1.38));
 
 function updateCrew(dt) {
   const L = G.lt;
@@ -478,7 +649,7 @@ function updateCrew(dt) {
       const vx = lt.inited && dt > 0.0001 ? (p.x - lt.x) / dt : 0;
       const vz = lt.inited && dt > 0.0001 ? (p.z - lt.z) / dt : 0;
       const spd = Math.hypot(vx, vz);
-      lt.x = p.x; lt.z = p.z;
+      lt.x = p.x; lt.z = p.z; lt.fx = L.x; lt.fy = L.y;
       lt.root.position.set(p.x, 0, p.z);
 
       let targetYaw = lt.yaw;
@@ -527,15 +698,7 @@ function updateCrew(dt) {
       const inst = ensureCrewInstance(id, rigKeyFor(id, n));
       if (!inst) continue;
 
-      const mapped = deckTo3D(n.x, n.y);
-      const movingNow = n.mode === "walk";
-      const wantStand = !movingNow && atPortConsole(n);
-      // Snap: interpolating from the west-corridor mapping crosses the curved console.
-      inst.standK = wantStand ? 1 : 0;
-      const p = {
-        x: mapped.x + (CURVED_STAND.x - mapped.x) * inst.standK,
-        z: mapped.z + (CURVED_STAND.z - mapped.z) * inst.standK,
-      };
+      const p = deckTo3D(n.x, n.y);
       inst.fx = n.x; inst.fy = n.y;
       const vx = inst.inited && dt > 0.0001 ? (p.x - inst.x) / dt : 0;
       const vz = inst.inited && dt > 0.0001 ? (p.z - inst.z) / dt : 0;
@@ -555,8 +718,8 @@ function updateCrew(dt) {
         targetYaw = Math.atan2(lp.x - p.x, lp.z - p.z);
       } else if (sn) {
         targetYaw = 0; // south-facing chair
-      } else if (inst.standK > 0.5) {
-        targetYaw = CURVED_STAND.yaw; // face the west curved console
+      } else if (n.spot && n.spot.id === "ne-console") {
+        targetYaw = NE_CON_YAW;
       } else {
         targetYaw = faceDirToYaw(n.dir || n.face);
       }
@@ -574,7 +737,7 @@ function updateCrew(dt) {
     }
   }
 
-  // Hide or clean up crew who left Engineering
+  // Hide crew who left Engineering
   for (const [id, inst] of crewInstances) {
     inst.root.visible = activeIds.has(id);
   }
@@ -663,14 +826,16 @@ function updateCamera(dt) {
   const portrait = vh > vw;
   const lp = deckTo3D(G.lt.x, G.lt.y);
 
-  // Frame the entire Main Engineering room cleanly on landscape; gently bias toward Lt on portrait
-  const follow = portrait ? 0.38 : 0.14;
-  const tx = clamp(lp.x * follow + camState.panX, -4.5, 4.5);
+  // Frame the entire Main Engineering room cleanly, including the east-wall Turbolift on portrait 390x844
+  const aspect = vw / Math.max(1, vh);
+  const narrowLand = !portrait && aspect < 1.85 ? 1.85 / aspect : 1;
+  const follow = portrait ? 0.08 : 0.12;
+  const tx = clamp(lp.x * follow + (portrait ? 0.30 : 0) + camState.panX, -4.5, 4.5);
   const tz = clamp(lp.z * follow + 0.35 + camState.panZ, -3.5, 3.8);
 
   const zScale = 1 / camState.zoom;
-  const baseH = portrait ? 13.8 : 11.4;
-  const baseD = portrait ? 15.8 : 13.6;
+  const baseH = portrait ? 19.6 : 11.6 * narrowLand;
+  const baseD = portrait ? 19.6 : 13.8 * narrowLand;
 
   const desiredLookX = tx;
   const desiredLookY = 0.55;
@@ -721,6 +886,8 @@ function projectToScreen(x, y, z) {
   };
 }
 
+export function deck3dProjectPoint(x, y, z) { return projectToScreen(x, y, z); }
+
 /** Project a 2D deck-world px coordinate (wx = fx*DW, wy = fy*DH) to viewport client px for UI overlays. */
 export function deck3dWorldToClient(wx, wy) {
   if (!camera || !canvas) return null;
@@ -733,7 +900,7 @@ export function deck3dWorldToClient(wx, wy) {
 
 /**
  * Resolve a tap at canvas-local CSS pixels (sx, sy) into either:
- *  - a direct hit { hit: { kind, id }, fx, fy } for faults / stations / turbolift / crew
+ *  - a direct hit { hit: { kind, id }, fx, fy } for faults / stations / turbolift
  *  - or a floor-plane walk coordinate { hit: null, fx, fy }
  */
 export function pickDeck3D(sx, sy) {
@@ -764,7 +931,7 @@ export function pickDeck3D(sx, sy) {
     if (d < bd) { bd = d; best = { hit: { kind: "use", id }, fx: n.x, fy: n.y }; }
   }
 
-  // 3. Turbolift
+  // 3. Turbolift (east wall)
   {
     const p3 = STATION_3D.lift;
     for (const yy of [1.2, 2.4]) {
@@ -777,8 +944,7 @@ export function pickDeck3D(sx, sy) {
 
   if (best) return best;
 
-  // 3b. Rendered crew: a tap on a figure resolves to that crew member's logical 2D feet,
-  // so a relocated curved-console stand still walks the Lt to the same place as the 2D deck.
+  // 3b. Rendered crew: tap resolves to their logical 2D feet
   for (const inst of crewInstances.values()) {
     if (!inst.root.visible || inst.fx == null) continue;
     for (const yy of [0.9, 1.45]) {

@@ -3,7 +3,7 @@ import { G } from "./state.js";
 import { DECKS, NODEMAP, SYSTEMS, CHAIR_LINES, BAR_LINES, ENG_ROOM, HEAD_Y, FIG_K } from "./data.js";
 import { walkStep, walkSettle, keepPace } from "./anim.js";
 import { clamp, dDist, inRect } from "./util.js";
-import { findPath, nearestWalkable, cellCenter } from "./path.js";
+import { findPath, nearestWalkablePoint, getDeck3DPathing } from "./path.js";
 import { log, toast, fx, shipNews, cheerful, cheerLog } from "./bus.js";
 import { stationEff, ltRepairSkill, addSkillXp } from "./mood.js";
 import { MOOD } from "./pacing.js";
@@ -40,7 +40,8 @@ function faceToward(tx, ty) {
 export function sendTo(tx, ty, intent) {
   const L = lt();
   if (L.lift) return false;
-  const c = cellCenter(...nearestWalkable(L.deck, tx, ty));
+  const g3 = getDeck3DPathing(L.deck);
+  const c = g3 && g3.isClearFrac(tx, ty) ? [tx, ty] : nearestWalkablePoint(L.deck, tx, ty);
   const path = findPath(L.deck, L.x, L.y, c[0], c[1]);
   L.intent = intent || { kind: "walk" };
   L.intent.manual = ORDER.manual;

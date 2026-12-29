@@ -6,7 +6,7 @@ import { G } from "./state.js";
 import { TREN, DECKS, COLS, ROWS, NODEMAP } from "./data.js";
 import { seatArt } from "./art-hooks.js";
 import { walkStep, walkSettle, keepPace, pathNear, blockedAhead, AVOID } from "./anim.js";
-import { findPath, isWalkable, cellOf, cellCenter } from "./path.js";
+import { findPath, isWalkable, cellOf, cellCenter, getDeck3DPathing, setDeck3DPathing } from "./path.js";
 import { clamp, dDist } from "./util.js";
 
 const rnd = ([a, b]) => a + Math.random() * (b - a);
@@ -88,13 +88,17 @@ function detour(L) {
   const end = tren.path[tren.path.length - 1];
   if (dDist(end[0], end[1], L.x, L.y) < AVOID.yieldR + 4) return null;   // he stands on her destination: wait for him to move
   // A* on a copy of the walk grid with the cells around him blocked (her own cell stays open), then put the grid back
-  const dk = DECKS[TREN.deck], W0 = dk.walk, W = W0.slice(), mine = cellOf(tren.x, tren.y), R = DETOUR_CLEAR + 2;
-  for (let cy = 0; cy < ROWS; cy++) for (let cx = 0; cx < COLS; cx++) {
-    const [fx, fy] = cellCenter(cx, cy);
-    if (dDist(fx, fy, L.x, L.y) < R && !(cx === mine[0] && cy === mine[1])) W[cy * COLS + cx] = 0;
+  const dk = DECKS[TREN.deck], g3 = getDeck3DPathing(TREN.deck), W0 = g3 ? g3.walk : dk.walk, W = W0.slice();
+  const cols = g3 ? g3.cols : COLS, rows = g3 ? g3.rows : ROWS, mine = cellOf(tren.x, tren.y, cols, rows), R = DETOUR_CLEAR + 2;
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    const [fx, fy] = cellCenter(cx, cy, cols, rows);
+    if (dDist(fx, fy, L.x, L.y) < R && !(cx === mine[0] && cy === mine[1])) W[cy * cols + cx] = 0;
   }
   let p = null;
-  try { dk.walk = W; p = findPath(TREN.deck, tren.x, tren.y, end[0], end[1]); } finally { dk.walk = W0; }
+  try {
+    if (g3) setDeck3DPathing(TREN.deck, { ...g3, walk: W }); else dk.walk = W;
+    p = findPath(TREN.deck, tren.x, tren.y, end[0], end[1]);
+  } finally { if (g3) setDeck3DPathing(TREN.deck, g3); else dk.walk = W0; }
   if (!p) return null;
   const path = p.concat([[end[0], end[1]]]).filter((q, i) => i > 0 || dDist(q[0], q[1], tren.x, tren.y) > 8);
   return routeClear(path, L) ? path : null;

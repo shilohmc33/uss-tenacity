@@ -13,7 +13,7 @@ import { tren, trenHooks } from "./npc.js";
 import { tintBaseFor, seatArt } from "./art-hooks.js";
 import { IMG } from "./assets.js";
 import { CREW_ROSTER, SLOTMAP, SPECIES, DEPTS, TAGS, prFill } from "./roster.js";
-import { findPath, isWalkable, nearestWalkable, cellCenter } from "./path.js";
+import { findPath, isWalkable, nearestWalkablePoint } from "./path.js";
 import { clamp, dDist } from "./util.js";
 import { log, fx, cheerful } from "./bus.js";
 import { PROG, chatXP, addr, fullName } from "./progression.js";
@@ -29,12 +29,22 @@ const NEAR = [{ dx: 0.075, dy: 0 }, { dx: -0.075, dy: 0 }, { dx: 0, dy: 0.11 }, 
 // crewmember will stand idle there instead of typing in mid-air
 const CON = Object.fromEntries(Object.entries(CONSOLES).map(([d, l]) => [d, l.map(([x, y, face]) => ({ x: x / 960, y: y / 640, face }))]));
 export function consoleNear(deck, x, y, face, r = 20) { return (CON[deck] || []).find(c => (!face || c.face === face) && dDist(c.x, c.y, x, y) <= r) || null; }
+export function setDeck3DConsoles(deck, list) {
+  CON[deck] = list.map(([x, y, face]) => ({ x, y, face }));
+  for (const n of ambient) {
+    if (n.deck !== deck || n.x == null || !n.spot) continue;
+    const p = resolve(deck, n.spot);
+    n.x = p.x; n.y = p.y;
+    if (n.spot.face) n.dir = n.spot.face;
+    n.path = null; n.pathI = 0;
+  }
+}
 export function resolveSpot(deck, s) { return resolve(deck, s); }   // tools (p17-surgery-spot.js)
 function resolve(deck, s) {
   let x = s.x, y = s.y;
   if (s.near && NODEMAP[s.near]) { x = NODEMAP[s.near].x + (s.dx || 0); y = NODEMAP[s.near].y + (s.dy || 0); }
   const x0 = x, y0 = y;
-  if (!isWalkable(deck, x, y)) [x, y] = cellCenter(...nearestWalkable(deck, x, y));
+  if (!isWalkable(deck, x, y)) [x, y] = nearestWalkablePoint(deck, x, y);
   if (s.action === "computer") { const c = consoleNear(deck, x0, y0, s.face) || consoleNear(deck, x, y, s.face); if (c) { x = c.x; y = c.y; } }
   return { x, y, snap: dDist(x, y, x0, y0) };
 }

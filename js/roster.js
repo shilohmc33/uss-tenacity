@@ -35,7 +35,7 @@ const BR = {
   msdAft: S("msd-aft", 0.7625, 0.5219, "down", "computer", [15, 30], 1), msdPort: S("msd-port", 0.2354, 0.5219, "down", "computer", [15, 30], 1),   // environment / mission ops
   floorP: S("floor-port", 0.27, 0.34, "down", null, [8, 16], 1), floorS: S("floor-stbd", 0.73, 0.34, "down", null, [8, 16], 1),
 };
-const EN = {   // final art: engineering_spots.json new_frac (old names kept) + the new optional neCon
+export const EN = {   // final art: engineering_spots.json new_frac (old names kept) + the new optional neCon
   portCon: S("port-console", 0.2042, 0.4297, "right", "computer", [25, 50], 3), stbdCon: S("stbd-console", 0.7521, 0.5625, "left", "computer", [25, 50], 3),
   southW: S("south-west", 0.4375, 0.6969, "up", "computer", [20, 40], 2), southE: S("south-east", 0.5208, 0.6969, "up", "computer", [20, 40], 2),
   lockerW: S("locker-west", 0.30, 0.925, "up", "computer", [15, 30], 2), lockerE: S("locker-east", 0.4396, 0.925, "up", null, [10, 20], 1),

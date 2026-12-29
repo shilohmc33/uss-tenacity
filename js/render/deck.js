@@ -13,7 +13,7 @@ import { IMG } from "../assets.js";
 import { clamp, dDist } from "../util.js";
 import { ZONE, LIFT_T, HEAD_Y } from "../crew.js";
 import { drawCabin, slots as cabinSlots } from "../cabin.js";
-import { isWalkable } from "../path.js";
+import { isWalkable, getDeck3DPathing } from "../path.js";
 import { activeJob } from "../oddjobs.js";
 import { ringBand, RING_COL } from "../pacing.js";   // Q1 countdown rings
 import { PROG } from "../progression.js";
@@ -519,9 +519,10 @@ function drawEdges(ctx, plate, dk) {
 }
 // debug: the 60x40 walk grid (green = floor the Lt's feet may use), node stand spots (cyan) and the lift (amber)
 function drawWalkGrid(ctx, dk) {
-  const cw = DW / COLS, ch = DH / ROWS, W = dk.walk;
+  const g3 = getDeck3DPathing(G.lt.deck), cols = g3 ? g3.cols : COLS, rows = g3 ? g3.rows : ROWS;
+  const cw = DW / cols, ch = DH / rows, W = g3 ? g3.walk : dk.walk;
   ctx.fillStyle = "rgba(0,255,120,0.22)"; ctx.strokeStyle = "rgba(0,255,120,0.45)"; ctx.lineWidth = 0.5;
-  for (let cy = 0; cy < ROWS; cy++) for (let cx = 0; cx < COLS; cx++) if (W[cy * COLS + cx]) { ctx.fillRect(cx * cw, cy * ch, cw, ch); ctx.strokeRect(cx * cw, cy * ch, cw, ch); }
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) if (W[cy * cols + cx]) { ctx.fillRect(cx * cw, cy * ch, cw, ch); ctx.strokeRect(cx * cw, cy * ch, cw, ch); }
   const dot = (x, y, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * DW, y * DH, 4, 0, 6.29); ctx.fill(); };
   for (const n of Object.values(dk.nodes)) dot(n.x, n.y, "#00e5ff");
   dot(dk.lift.x, dk.lift.y, "#ffb000");
