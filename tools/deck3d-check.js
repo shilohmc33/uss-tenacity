@@ -759,14 +759,14 @@ async function checkSickbay(p, tag, reqs) {
     });
   }
 
-  for (const dest of ['engineering', 'lounge', 'bridge']) {
+  for (const dest of ['engineering', 'gym', 'bridge']) {
     const out = await ride(dest);
     let good;
-    if (dest === 'lounge') {
+    if (dest === 'gym') {
       await p.evaluate(() => { __T.app.paused = false; });
       await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
       await p.evaluate(() => { __T.app.paused = true; });
-      good = await p.evaluate(() => __T.G.lt.deck === 'lounge' && !document.body.classList.contains('deck3d-on') &&
+      good = await p.evaluate(() => __T.G.lt.deck === 'gym' && !document.body.classList.contains('deck3d-on') &&
         document.getElementById('deck3d').hidden && !document.getElementById('deck').hidden);
     } else {
       await waitRoom(dest);
@@ -1153,7 +1153,7 @@ async function checkBerthing(p, tag, reqs) {
     await p.evaluate(() => __deck3d.resetDeck3DCam());
   }
 
-  for (const dest of ['berthing', 'lounge']) {
+  for (const dest of ['berthing', 'gym']) {
     const out = await ride(dest);
     if (dest === 'berthing') {
       await waitRoom('berthing');
@@ -1164,13 +1164,13 @@ async function checkBerthing(p, tag, reqs) {
       await p.evaluate(() => { __T.app.paused = false; });
       await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
       await p.evaluate(() => { __T.app.paused = true; });
-      const good = await p.evaluate(() => __T.G.lt.deck === 'lounge' && !document.body.classList.contains('deck3d-on'));
-      ok(out.rode && good, tag + ' turbolift Berthing -> lounge falls back to 2D ' + JSON.stringify(out));
+      const good = await p.evaluate(() => __T.G.lt.deck === 'gym' && !document.body.classList.contains('deck3d-on'));
+      ok(out.rode && good, tag + ' turbolift Berthing -> gym falls back to 2D ' + JSON.stringify(out));
       const back = await ride('berthing');
       await waitRoom('berthing');
       const at = await ltState();
       ok(back.rode && at.deck === 'berthing' && Math.hypot(at.x - 2, at.z - 6.25) < 0.15,
-        tag + ' turbolift lounge -> Berthing ' + JSON.stringify(at));
+        tag + ' turbolift gym -> Berthing ' + JSON.stringify(at));
     }
   }
   const toBridge = await ride('bridge');
@@ -1179,6 +1179,454 @@ async function checkBerthing(p, tag, reqs) {
   ok(reqs.filter(u => u.endsWith('/berthing.glb')).length === 1, tag + ' berthing.glb cached across return visits');
   await p.evaluate(() => { __T.app.paused = window.__bePaused; });
 }
+async function checkLounge(p, tag, reqs) {
+  ok(reqs.length === 0, tag + ' lounge assets not loaded before first Lounge visit (' + reqs.length + ')');
+  await p.evaluate(() => { window.__loPaused = __T.app.paused; __T.app.paused = true; window.__noSave = true; });
+  const ride = dest => p.evaluate(async dest => {
+    const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+    const L = __T.G.lt, from = L.deck;
+    hud.closeLiftPanel();
+    L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; __T.G.ship.energy = 100;
+    crew.sendLiftPanel();
+    for (let i = 0; L.mode === 'walk' && i < 3000; i++) crew.stepLt(0.1);
+    hud.openLiftPanel();
+    const btn = document.querySelector('#liftList button[data-deck="' + dest + '"]');
+    if (btn) btn.click();
+    let rode = !!L.lift;
+    for (let i = 0; (L.lift || L.mode === 'walk') && i < 200; i++) { crew.stepLt(0.1); if (L.lift) rode = true; }
+    hud.closeLiftPanel();
+    __deck3d.deck3dPrepare(dest);
+    return { from, dest, rode, deck: L.deck, clicked: !!btn };
+  }, dest);
+  const waitRoom = async deck => {
+    await p.evaluate(() => { __T.app.paused = false; });
+    await p.waitForFunction(deck => {
+      __deck3d.deck3dPrepare(deck);
+      const s = __deck3d.deck3dStatus();
+      const c = document.getElementById('deck3d');
+      if (__T.G.lt.deck === deck && s.deck === deck && s.roomLoaded && s.roomVisible === deck + ':loaded' &&
+          !c.hidden && c.getBoundingClientRect().width > 0) return true;
+      return false;
+    }, deck, { timeout: 30000 });
+    await p.evaluate(() => { __T.app.paused = true; __deck3d.drawDeck3D(0, 0.05); });
+  };
+  const ltState = () => p.evaluate(() => {
+    for (let i = 0; i < 30; i++) __deck3d.drawDeck3D(0, 0.05);
+    const L = __T.G.lt, c = __deck3d.deck3dStatus().crewActive.find(c => c.id === 'lt');
+    return { deck: L.deck, mode: L.mode, node: L.node, dir: L.dir, room: __deck3d.deck3dStatus().roomVisible,
+      x: c && +c.x.toFixed(3), z: c && +c.z.toFixed(3), yaw: c && +Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw)).toFixed(3),
+      anim: c && c.anim, seat: c && c.seat, hipsY: c && c.hipsY };
+  });
+  const north = yaw => Math.abs(Math.abs(yaw) - Math.PI) < 0.02;
+
+  const enter = await ride('lounge');
+  await waitRoom('lounge');
+  await sleep(100);
+  const arrival = await ltState();
+  ok(enter.rode && arrival.deck === 'lounge' && arrival.room === 'lounge:loaded' &&
+    Math.hypot(arrival.x + 10.4, arrival.z - 6.65) < 0.15 && north(arrival.yaw),
+    tag + ' turbolift ' + enter.from + ' -> Lounge, arrival faces north toward the doors: ' + JSON.stringify(arrival));
+  ok(reqs.some(u => u.endsWith('/lounge.glb')) && reqs.some(u => u.endsWith('/lounge_footprints.json')) && reqs.some(u => u.endsWith('/lounge3d.js')),
+    tag + ' lounge assets loaded on first visit');
+
+  const result = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js'), pm = await import('/js/path.js');
+    const hud = await import('/js/ui/hud.js'), { DECKS } = await import('/js/data.js');
+    const amb = await import('/js/npc-ambient.js'), roster = await import('/js/roster.js');
+    const fp = await (await fetch('/assets/3d/decks/lounge_footprints.json')).json();
+    const G = __T.G, L = G.lt, d3 = __deck3d, info = d3.deck3dLoungeInfo();
+    const AX = 20.532, BX = -12.916, AZ = 15.053, BZ = -6.502;
+    const pos = (x, z) => [(x - BX) / AX, (z - BZ) / AZ];
+    const xyz = (x = L.x, y = L.y) => ({ x: AX * x + BX, z: AZ * y + BZ });
+    const reset = () => { hud.closeLiftPanel(); L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; G.ship.energy = 100; };
+    const render = (n = 1) => { for (let i = 0; i < n; i++) d3.drawDeck3D(0, 0.05); };
+    const findCrew = id => d3.deck3dStatus().crewActive.find(c => c.id === id);
+    const yawOf = q => q && +Math.atan2(Math.sin(q.yaw), Math.cos(q.yaw)).toFixed(3);
+    const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const FACE = { up: Math.PI, down: 0, right: Math.PI / 2, left: -Math.PI / 2 };
+    const g = pm.getDeck3DPathing('lounge');
+    const inside = (x, z, poly) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+      }
+      return c;
+    };
+    const nearEdge = (x, z, poly, pad) => {
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[j], b = poly[i], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+        const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+        if (Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < pad) return true;
+      }
+      return false;
+    };
+    const solids = Object.entries(fp).filter(([k]) => !k.startsWith('_') && !k.startsWith('Wall '))
+      .map(([name, poly]) => ({ name, poly, x0: Math.min(...poly.map(q => q[0])) - 0.26,
+        x1: Math.max(...poly.map(q => q[0])) + 0.26, z0: Math.min(...poly.map(q => q[1])) - 0.26,
+        z1: Math.max(...poly.map(q => q[1])) + 0.26 }));
+    const wall = fp['Wall inner outline'], floor = Object.values(fp._walkable);
+    const hit = (x, z) => {
+      if (!inside(x, z, wall) || !floor.some(f => inside(x, z, f))) return 'outside';
+      for (const s of solids) {
+        if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+        if (inside(x, z, s.poly) || nearEdge(x, z, s.poly, 0.2599)) return s.name;
+      }
+      return d3.deck3dFootprintHit(x, z, 0.2599, 'lounge');
+    };
+    const stats = { route: 0, walk: 0, violations: 0, bad: [] };
+    const check = (q, kind, label) => {
+      stats[kind]++;
+      const h = hit(q.x, q.z);
+      if (h) { stats.violations++; if (stats.bad.length < 10) stats.bad.push({ kind, label, x: +q.x.toFixed(3), z: +q.z.toFixed(3), h }); }
+    };
+    let walkable = 0, blocked = 0, badCells = 0;
+    for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) {
+      if (!g.walk[cy * g.cols + cx]) { blocked++; continue; }
+      walkable++;
+      const [fx, fy] = pm.cellCenter(cx, cy, g.cols, g.rows), q = xyz(fx, fy);
+      if (hit(q.x, q.z)) badCells++;
+    }
+
+    // Reachability from the lift stand over the grid (4-connected).
+    const cellOf = (x, z) => { const [fx, fy] = pos(x, z); return Math.min(g.rows - 1, Math.floor(fy * g.rows)) * g.cols + Math.min(g.cols - 1, Math.floor(fx * g.cols)); };
+    const seen = new Uint8Array(g.cols * g.rows);
+    const start = cellOf(fp._stands.Turbolift.x, fp._stands.Turbolift.z);
+    const queue = [start]; seen[start] = 1;
+    while (queue.length) {
+      const i = queue.pop(), cx = i % g.cols, cy = (i - cx) / g.cols;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= g.cols || ny >= g.rows) continue;
+        const j = ny * g.cols + nx;
+        if (!seen[j] && g.walk[j]) { seen[j] = 1; queue.push(j); }
+      }
+    }
+    const unreachable = Object.entries(fp._stands).filter(([, s]) => !seen[cellOf(s.x, s.z)]).map(([n]) => n)
+      .concat(Object.values(info.seats).filter(s => !seen[cellOf(s.stand[0], s.stand[1])]).map(s => 'seat ' + s.id));
+
+    // Narrowest aisle: south-east dining table to the hydroponics trough (file: 1.212 m).
+    const polyDist = (A, B) => {
+      let best = Infinity;
+      const seg = (p, a, b) => {
+        const dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+        const t = ll ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / ll)) : 0;
+        return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz);
+      };
+      for (const p of A) for (let i = 0; i < B.length; i++) best = Math.min(best, seg(p, B[i], B[(i + 1) % B.length]));
+      for (const p of B) for (let i = 0; i < A.length; i++) best = Math.min(best, seg(p, A[i], A[(i + 1) % A.length]));
+      return best;
+    };
+    const aisle = polyDist(fp['South table east'], fp['Hydroponics trough']);
+    // Walkable cells in the gap between them after inflation.
+    let gapCells = 0;
+    for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) {
+      if (!g.walk[cy * g.cols + cx]) continue;
+      const [fx, fy] = pm.cellCenter(cx, cy, g.cols, g.rows), q = xyz(fx, fy);
+      if (q.x > 1.6 && q.x < 3.2 && q.z > 3.2 && q.z < 4.3) gapCells++;
+    }
+
+    const c = document.getElementById('deck3d');
+    const tapAt = (samples, match) => {
+      const r = c.getBoundingClientRect();
+      for (const q of samples) {
+        const s = d3.deck3dProjectPoint(...q);
+        if (!s || s.sx < 0 || s.sy < 0 || s.sx >= r.width || s.sy >= r.height) continue;
+        const h = d3.pickDeck3D(s.sx, s.sy);
+        if (!h || !match(h)) continue;
+        for (const type of ['pointerdown', 'pointerup']) {
+          const ev = new PointerEvent(type, { clientX: r.left + s.sx, clientY: r.top + s.sy, pointerId: 1, bubbles: true });
+          Object.defineProperty(ev, 'offsetX', { value: s.sx });
+          Object.defineProperty(ev, 'offsetY', { value: s.sy });
+          c.dispatchEvent(ev);
+        }
+        return true;
+      }
+      return false;
+    };
+    const NODE_OF = { 'Mess Table': 'mess', 'Table 1': 'table1', 'Table 3': 'table3', 'Table 4': 'table4', 'Table 5': 'table5', 'Table 6': 'table6', 'Bar Counter': 'bar' };
+    const orders = [];
+    const run = (name, st, mode) => {
+      reset();
+      const here = xyz();
+      if (Math.hypot(here.x - st.x, here.z - st.z) < 0.3) {
+        const other = name === 'Floor' ? fp._stands.Turbolift : fp._stands.Floor;
+        [L.x, L.y] = pos(other.x, other.z);
+      }
+      render();
+      const target = pos(st.x, st.z);
+      const node = NODE_OF[name];
+      let issued = true;
+      if (mode === 'tap') {
+        if (node) issued = tapAt([[st.x, 0.2, st.z]], h => h.hit && h.hit.kind === 'use' && h.hit.id === node);
+        else if (name === 'Turbolift') issued = tapAt([[st.marker.x, 1.25, st.marker.z]], h => h.hit && h.hit.kind === 'lift');
+        else issued = tapAt([...(st.seat ? [[st.seat[0], 0.5, st.seat[1]]] : []), [st.x, 0, st.z]],
+          h => !h.hit && Math.hypot(h.fx - target[0], h.fy - target[1]) < 1e-6);
+      } else if (mode === 'direct-walk') crew.sendTo(target[0], target[1], { kind: 'walk' });
+      else if (node) crew.sendUse(node);
+      else if (name === 'Turbolift') crew.sendLiftPanel();
+      else crew.sendTo(target[0], target[1], { kind: 'walk' });
+      const intent = L.intent && { kind: L.intent.kind, node: L.intent.node };
+      const route = L.path ? L.path.map(q => q.slice()) : [];
+      let a = xyz();
+      for (const q of route) {
+        const b = xyz(q[0], q[1]);
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05));
+        for (let k = 0; k <= n; k++) check({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }, 'route', name);
+        a = b;
+      }
+      let prev = xyz();
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) {
+        crew.stepLt(0.05);
+        const q = xyz();
+        check(q, 'walk', name);
+        const n = Math.ceil(Math.hypot(q.x - prev.x, q.z - prev.z) / 0.08);
+        for (let k = 1; k < n; k++) {
+          const h = hit(prev.x + (q.x - prev.x) * k / n, prev.z + (q.z - prev.z) * k / n);
+          if (h) { stats.violations++; if (stats.bad.length < 10) stats.bad.push({ kind: 'between', name, h }); }
+        }
+        prev = q;
+      }
+      const end = xyz();
+      const correct = !!intent && (mode !== 'direct-walk' && (node || name === 'Turbolift')
+        ? (node ? intent.kind === 'use' && intent.node === node : intent.kind === 'liftPanel')
+        : intent.kind === 'walk');
+      orders.push({ name, mode, issued, intent, dist: +Math.hypot(end.x - st.x, end.z - st.z).toFixed(4),
+        good: issued && correct && route.length > 0 && L.mode !== 'walk' });
+    };
+    for (const mode of ['tap', 'command']) for (const [name, st] of Object.entries(fp._stands)) run(name, st, mode);
+    run('Bar Counter', fp._stands['Bar Counter'], 'direct-walk');
+    run('Turbolift', fp._stands.Turbolift, 'direct-walk');
+
+    // Seat approach points from the file, by tap.
+    for (const s of Object.values(info.seats)) {
+      if (s.node) continue;
+      run('seat ' + s.id, { x: s.stand[0], z: s.stand[1], seat: [s.x, s.z] }, 'tap');
+    }
+
+    // Bar spots: the Lt stands (does not sit) facing north.
+    const bar = [];
+    for (const [name, mode] of [['Bar Counter', 'use'], ['Bar west', 'walk']]) {
+      const st = fp._stands[name];
+      reset(); [L.x, L.y] = pos(fp._stands.Floor.x, fp._stands.Floor.z);
+      if (mode === 'use') crew.sendUse('bar'); else crew.sendTo(...pos(st.x, st.z), { kind: 'walk' });
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+      render(30);
+      const q = findCrew('lt'), e = xyz();
+      bar.push({ name, mode: L.mode, node: L.node, anim: q && q.anim, seat: q && q.seat, yaw: yawOf(q), dist: +Math.hypot(e.x - st.x, e.z - st.z).toFixed(3),
+        good: !!q && !q.seat && q.anim !== 'Sit' && angDiff(q.yaw, Math.PI) < 0.1 && Math.hypot(e.x - st.x, e.z - st.z) < 0.15 });
+    }
+
+    // Seats: ambient crew and the Lt sit facing south with hips at the seat top.
+    const seats = [], playerSeats = [];
+    const slots = ['steward', 'botanist', 'mess-regular-1'];
+    const npcs = slots.map(s => __T.npcOf(s));
+    const savedNpcs = npcs.map(n => n && { ...n });
+    const nodeStand = id => { const n = DECKS.lounge.nodes[id]; return n && n.seat ? [n.seat.stand[0], n.seat.stand[1]] : null; };
+    try {
+      for (const [id, s] of Object.entries(info.seats)) {
+        reset(); [L.x, L.y] = pos(fp._stands.Floor.x, fp._stands.Floor.z);
+        let n, spot;
+        if (s.node) {
+          const st = nodeStand(s.node);
+          spot = { id: 'lo-test-' + id, x: st[0], y: st[1], face: 'down', action: 'eat', seat: s.node, t: [1e9, 1e9] };
+          n = npcs.find(Boolean);
+        } else {
+          n = npcs.find(n => n && s.spot && n.cfg.spots.some(sp => sp.id === s.spot.id));
+          spot = s.spot;
+        }
+        if (!n || !spot) { seats.push({ id, good: false, why: 'no crew offers seat' }); continue; }
+        Object.assign(n, { deck: 'lounge', hidden: false, x: spot.x, y: spot.y, mode: 'dwell', path: null, action: spot.action || null, dir: 'down', spot });
+        render(6);
+        const q = findCrew(n.occId || n.slot || n.who);
+        seats.push({ id, who: n.occId || n.slot, rig: q && q.rig, anim: q && q.anim, seat: q && q.seat, yaw: yawOf(q), hipsY: q && q.hipsY, top: s.top, fileTop: s.fileTop,
+          good: !!q && q.visible && q.anim === 'Sit' && q.seat === id && Math.abs(yawOf(q)) < 0.001 &&
+            Math.abs(q.hipsY - s.top) <= 0.03 && Math.hypot(q.x - s.x, q.z - s.z) < 0.02 });
+        for (const k of Object.keys(n)) delete n[k];
+        Object.assign(n, savedNpcs[npcs.indexOf(n)]);
+      }
+    } finally {
+      npcs.forEach((n, i) => { if (n) { for (const k of Object.keys(n)) delete n[k]; Object.assign(n, savedNpcs[i]); } });
+    }
+    for (const [id, s] of Object.entries(info.seats)) {
+      reset(); [L.x, L.y] = pos(fp._stands.Floor.x, fp._stands.Floor.z);
+      if (s.node) crew.sendUse(s.node); else crew.sendTo(...pos(s.stand[0], s.stand[1]), { kind: 'walk' });
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+      render(12);
+      const q = findCrew('lt');
+      playerSeats.push({ id, mode: L.mode, node: L.node, anim: q && q.anim, seat: q && q.seat, yaw: yawOf(q), hipsY: q && q.hipsY, top: s.top,
+        good: !!q && q.anim === 'Sit' && q.seat === id && Math.abs(yawOf(q)) < 0.001 && Math.abs(q.hipsY - s.top) <= 0.03 });
+    }
+    reset(); [L.x, L.y] = pos(fp._stands.Floor.x, fp._stands.Floor.z); render(6);
+    const up = findCrew('lt');
+    const restored = !!up && !up.seat && Math.abs(up.y) < 0.001;
+
+    // Lt final facing at every standing stand (arrived idle), within 0.1 rad.
+    const facing = [];
+    const faceCheck = (deck, label, x, z, face, from) => {
+      reset();
+      [L.x, L.y] = from;
+      crew.sendTo(...pos(x, z), { kind: 'walk' });
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+      render(40);
+      const q = findCrew('lt'), e = xyz();
+      const err = q ? angDiff(q.yaw, FACE[face]) : 9;
+      facing.push({ deck, label, face, yaw: yawOf(q), err: +err.toFixed(3), mode: L.mode, dist: +Math.hypot(e.x - x, e.z - z).toFixed(3),
+        good: !!q && L.mode === 'idle' && err < 0.1 && Math.hypot(e.x - x, e.z - z) < 0.15 });
+    };
+    for (const name of ['Bar Counter', 'Bar west', 'Galley pass', 'Hydroponics', 'Hydroponics east', 'Viewport', 'Replicator', 'Floor']) {
+      const st = fp._stands[name];
+      const from = name === 'Floor' ? pos(fp._stands.Turbolift.x, fp._stands.Turbolift.z) : pos(fp._stands.Floor.x, fp._stands.Floor.z);
+      faceCheck('lounge', name, st.x, st.z, st.facing, from);
+    }
+    // One open-floor walk: facing is not forced; the Lt keeps his walking direction.
+    const openFloor = (() => {
+      const cands = [[-6.2, 2.6], [-6.0, -0.6], [3.6, 0.6], [-2.0, 4.6]];
+      const stands = Object.values(fp._stands).map(s => [s.x, s.z]).concat(Object.values(info.seats).map(s => s.stand));
+      const pt = cands.find(([x, z]) => !hit(x, z) && stands.every(s => Math.hypot(s[0] - x, s[1] - z) > 0.6));
+      reset(); [L.x, L.y] = pos(fp._stands.Turbolift.x, fp._stands.Turbolift.z);
+      crew.sendTo(...pos(pt[0], pt[1]), { kind: 'walk' });
+      let last = xyz(), dirYaw = null;
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) {
+        crew.stepLt(0.05);
+        const q = xyz();
+        if (Math.hypot(q.x - last.x, q.z - last.z) > 0.01) dirYaw = Math.atan2(q.x - last.x, q.z - last.z);
+        last = q;
+      }
+      render(40);
+      const q = findCrew('lt'), e = xyz();
+      return { pt, end: [+e.x.toFixed(2), +e.z.toFixed(2)], walkYaw: dirYaw == null ? null : +dirYaw.toFixed(3), yaw: yawOf(q),
+        good: !!q && dirYaw != null && angDiff(q.yaw, dirYaw) < 0.1 && Math.hypot(e.x - pt[0], e.z - pt[1]) < 0.15 };
+    })();
+
+    const dk = DECKS.lounge;
+    const mapped = { Turbolift: dk.lift, 'Mess Table': dk.nodes.mess, 'Table 1': dk.nodes.table1, 'Table 3': dk.nodes.table3,
+      'Table 4': dk.nodes.table4, 'Table 5': dk.nodes.table5, 'Table 6': dk.nodes.table6, 'Bar Counter': dk.nodes.bar,
+      'Galley pass': roster.LO.galley, 'Bar west': roster.LO.barEnd, Hydroponics: roster.LO.planters, 'Hydroponics east': roster.LO.plantersE,
+      Viewport: roster.LO.windowS };
+    const mappingMax = Math.max(...Object.entries(mapped).map(([name, n]) => {
+      const q = xyz(n.x, n.y), st = fp._stands[name];
+      return Math.hypot(q.x - st.x, q.z - st.z);
+    }));
+    const clearances = Object.entries(fp._stands).filter(([, st]) => d3.deck3dFootprintHit(st.x, st.z, 0.3799, 'lounge') !== null).map(([n]) => n);
+    const visits = [...amb.FUN, ...amb.ARGUE].map(s => { const q = xyz(s.x, s.y); return { id: s.id, x: +q.x.toFixed(2), z: +q.z.toFixed(2), face: s.face, blocked: !!hit(q.x, q.z) }; });
+
+    const barSolid = fp['Curved bar'];
+    const barC = [(Math.min(...barSolid.map(q => q[0])) + Math.max(...barSolid.map(q => q[0]))) / 2, (Math.min(...barSolid.map(q => q[1])) + Math.max(...barSolid.map(q => q[1]))) / 2];
+    const blockedTarget = pos(barC[0], barC[1]);
+    const near = pm.nearestWalkablePoint('lounge', ...blockedTarget);
+    const spot = amb.resolveSpot('lounge', { x: blockedTarget[0], y: blockedTarget[1] });
+    reset();
+    crew.sendTo(...blockedTarget, { kind: 'walk' });
+    for (let i = 0; L.mode === 'walk' && i < 4000; i++) { crew.stepLt(0.05); check(xyz(), 'walk', 'bar target'); }
+    const fallback = [near, [spot.x, spot.y], [L.x, L.y]].every(q => pm.isWalkable('lounge', ...q));
+
+    d3.resetDeck3DCam(); render();
+    const frame = d3.deck3dLoungeInfo(), safe = frame.safe, framingBad = [];
+    for (const [name, pts] of Object.entries(frame.frame)) for (const q of pts) {
+      const s = d3.deck3dProjectPoint(...q);
+      if (!s || s.sx < safe.left - 1 || s.sx > safe.right + 1 || s.sy < safe.top - 1 || s.sy > safe.bottom + 1) framingBad.push({ name, q, s });
+    }
+    const grids = ['engineering', 'bridge', 'medical', 'berthing'].map(d => pm.getDeck3DPathing(d));
+    const status = d3.deck3dStatus();
+    return { orders, stats, bar, seats, playerSeats, restored, facing, openFloor, framingBad, safe, fallback, clearances, mappingMax, unreachable, visits,
+      aisle: +aisle.toFixed(3), gapCells,
+      status: { roomVisible: status.roomVisible, bgLoaded: status.bgLoaded, active: document.body.classList.contains('deck3d-on') },
+      grid: { cols: g.cols, rows: g.rows, walkable, blocked, badCells },
+      distinct: grids.every(o => o && o.walk !== g.walk) };
+  });
+
+  for (const mode of ['tap', 'command', 'direct-walk']) {
+    const list = result.orders.filter(o => o.mode === mode);
+    const bad = list.filter(o => !o.good || o.dist > 0.15);
+    ok(list.length > 0 && !bad.length, tag + ' lounge ' + mode + ' orders: ' +
+      list.map(o => o.name + '=' + o.dist.toFixed(3) + 'm').join(', ') + (bad.length ? ' BAD ' + JSON.stringify(bad) : ''));
+  }
+  ok(result.mappingMax < 0.001 && !result.clearances.length && result.distinct && result.status.bgLoaded && !result.visits.some(v => v.blocked),
+    tag + ' lounge exact stands, clearance, visitor spots clear ' + JSON.stringify({ mappingMax: result.mappingMax, short: result.clearances, visits: result.visits }));
+  ok(result.grid.cols === 150 && result.grid.rows === 100 && result.grid.badCells === 0 && result.grid.walkable > 0,
+    tag + ' lounge grid ' + JSON.stringify(result.grid));
+  ok(!result.unreachable.length, tag + ' lounge stands and seats reachable from the lift ' + JSON.stringify(result.unreachable));
+  ok(result.gapCells > 0, tag + ' lounge narrowest aisle south-east table to hydroponics ' + result.aisle + ' m, walkable gap cells after 0.26 m inflation: ' + result.gapCells);
+  ok(result.stats.route > 100 && result.stats.walk > 100 && result.stats.violations === 0,
+    tag + ' lounge walk-clip ' + JSON.stringify(result.stats));
+  ok(result.bar.length === 2 && result.bar.every(b => b.good), tag + ' lounge bar spots stand facing north ' + JSON.stringify(result.bar));
+  ok(result.seats.length === 14 && result.seats.every(s => s.good) && result.playerSeats.length === 14 && result.playerSeats.every(s => s.good) && result.restored,
+    tag + ' lounge seating ' + JSON.stringify({ crew: result.seats, lt: result.playerSeats, restored: result.restored }));
+  ok(result.facing.length === 8 && result.facing.every(f => f.good), tag + ' lounge Lt facing at standing stands ' + JSON.stringify(result.facing));
+  ok(result.openFloor.good, tag + ' lounge open-floor walk keeps walking direction ' + JSON.stringify(result.openFloor));
+  ok(result.fallback, tag + ' lounge bar target nearestWalkablePoint, sendTo and ambient resolveSpot');
+  ok(!result.framingBad.length, tag + ' lounge framing: whole room and lift inside HUD-safe area ' +
+    JSON.stringify(result.safe) + (result.framingBad.length ? ' ' + JSON.stringify(result.framingBad.slice(0, 5)) : ''));
+
+  if (SHOTS) {
+    await p.evaluate(() => { __deck3d.resetDeck3DCam(); for (let i = 0; i < 8; i++) __deck3d.drawDeck3D(0, 0.05); });
+    await p.screenshot({ path: OUT + 'deck3d-lounge-' + tag + '.png' });
+  }
+
+  // Lt facing at Berthing and Sickbay standing stands.
+  const faces = await (async () => {
+    const out = [];
+    for (const [deck, names] of [['berthing', ['Cabin west', 'Cabin mid', 'Cabin east', 'Aft hall', 'Seating']],
+      ['medical', ['Bedside north', 'Bedside south', 'Surgery', 'Office', 'Lab bench', 'Lab floor', 'Hall']]]) {
+      const to = await ride(deck);
+      await waitRoom(deck);
+      const res = await p.evaluate(async ({ deck, names }) => {
+        const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+        const L = __T.G.lt, d3 = __deck3d;
+        const info = deck === 'berthing' ? d3.deck3dBerthingInfo() : d3.deck3dSickbayInfo();
+        const fp = info.fp;
+        const M = deck === 'berthing' ? [23.6, -12.85, 17.9, -8.85] : [24.138, -12.069, 16.092, -8.046];
+        const pos = (x, z) => [(x - M[1]) / M[0], (z - M[3]) / M[2]];
+        const xyz = () => ({ x: M[0] * L.x + M[1], z: M[2] * L.y + M[3] });
+        const FACE = { up: Math.PI, down: 0, right: Math.PI / 2, left: -Math.PI / 2 };
+        const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+        const list = [];
+        for (const name of names) {
+          const st = fp._stands[name];
+          hud.closeLiftPanel(); L.mode = 'idle'; L.node = null; L.path = null; L.intent = null;
+          const lift = fp._stands.Turbolift;
+          [L.x, L.y] = pos(lift.x, lift.z);
+          crew.sendTo(...pos(st.x, st.z), { kind: 'walk' });
+          for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+          for (let i = 0; i < 40; i++) d3.drawDeck3D(0, 0.05);
+          const q = d3.deck3dStatus().crewActive.find(c => c.id === 'lt'), e = xyz();
+          const err = q ? angDiff(q.yaw, FACE[st.facing]) : 9;
+          list.push({ deck, label: name, face: st.facing, yaw: q && +Math.atan2(Math.sin(q.yaw), Math.cos(q.yaw)).toFixed(3), err: +err.toFixed(3), mode: L.mode,
+            dist: +Math.hypot(e.x - st.x, e.z - st.z).toFixed(3), good: !!q && L.mode === 'idle' && err < 0.1 && Math.hypot(e.x - st.x, e.z - st.z) < 0.15 });
+        }
+        return list;
+      }, { deck, names });
+      out.push(...res.map(r => ({ ...r, rode: to.rode })));
+    }
+    return out;
+  })();
+  ok(faces.length === 12 && faces.every(f => f.good), tag + ' Lt facing at Berthing and Sickbay standing stands ' + JSON.stringify(faces));
+
+  // Lift rides to and from the Lounge.
+  for (const dest of ['lounge', 'berthing', 'lounge', 'gym', 'lounge', 'bridge']) {
+    const out = await ride(dest);
+    if (dest === 'gym') {
+      await p.evaluate(() => { __T.app.paused = false; });
+      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
+      await p.evaluate(() => { __T.app.paused = true; });
+      const good = await p.evaluate(() => __T.G.lt.deck === 'gym' && !document.body.classList.contains('deck3d-on'));
+      ok(out.rode && good, tag + ' turbolift Lounge -> gym falls back to 2D ' + JSON.stringify(out));
+    } else if (dest === 'bridge') {
+      await waitRoom('bridge');
+      ok(out.rode && out.deck === 'bridge', tag + ' turbolift Lounge -> Bridge ' + JSON.stringify(out));
+    } else {
+      await waitRoom(dest);
+      const at = await ltState();
+      const want = dest === 'lounge' ? [-10.4, 6.65] : [2, 6.25];
+      ok(out.rode && at.deck === dest && at.room === dest + ':loaded' && Math.hypot(at.x - want[0], at.z - want[1]) < 0.15 && (dest !== 'lounge' || north(at.yaw)),
+        tag + ' turbolift ' + out.from + ' -> ' + dest + (dest === 'lounge' ? ', arrival faces north toward the doors ' : ' ') + JSON.stringify(at));
+    }
+  }
+  ok(reqs.filter(u => u.endsWith('/lounge.glb')).length === 1, tag + ' lounge.glb cached across return visits');
+  await p.evaluate(() => { __T.app.paused = window.__loPaused; });
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: CHROME_ARGS });
 
@@ -1230,6 +1678,14 @@ async function checkBerthing(p, tag, reqs) {
     });
     ok(!defaultBerthing.on && !defaultBerthing.grid && defaultBerthing.bunk === 0.8 && defaultBerthing.lift === 0.89 && deck3dReqs.length === 0,
       'default Berthing: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
+    await p.evaluate(() => { const L = __T.G.lt; L.deck = 'lounge'; L.x = 0.145; L.y = 0.6625; L.mode = 'idle'; L.path = null; });
+    await sleep(300);
+    const defaultLounge = await p.evaluate(async () => {
+      const pm = await import('/js/path.js'), { DECKS } = await import('/js/data.js');
+      return { on: document.body.classList.contains('deck3d-on'), grid: !!pm.getDeck3DPathing('lounge'), mess: DECKS.lounge.nodes.mess.x, lift: DECKS.lounge.lift.x };
+    });
+    ok(!defaultLounge.on && !defaultLounge.grid && defaultLounge.mess === 0.5667 && defaultLounge.lift === 0.145 && deck3dReqs.length === 0,
+      'default Lounge: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
     ok(errs.length === 0, 'default load: 0 console/page/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();
   }
@@ -1240,8 +1696,9 @@ async function checkBerthing(p, tag, reqs) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mob ? 2 : 1, isMobile: mob, hasTouch: mob });
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
-    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [], berthingReqs = [];
+    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [], berthingReqs = [], loungeReqs = [];
     p.on('request', r => { if (/berthing3d\.js|assets\/3d\/decks\/berthing/.test(r.url())) berthingReqs.push(r.url()); });
+    p.on('request', r => { if (/lounge3d\.js|assets\/3d\/decks\/lounge/.test(r.url())) loungeReqs.push(r.url()); });
     p.on('request', r => { if (/sickbay3d\.js|assets\/3d\/decks\/sickbay/.test(r.url())) sickbayReqs.push(r.url()); });
     p.on('request', r => { if (/bridge3d\.js|assets\/3d\/decks\/bridge/.test(r.url())) bridgeReqs.push(r.url()); });
     p.on('request', r => { if (r.url().includes('space_bg_v9.webp')) bgReqs.push(r.url()); });
@@ -1366,14 +1823,14 @@ async function checkBerthing(p, tag, reqs) {
       tag + ' decks3d=1: tap triggers Lt action (mode=' + tapRes.mode + ', pathLen=' + tapRes.pathLen + ')');
 
     // Deck switch fallback test
-    await p.evaluate(() => { __T.G.lt.deck = 'lounge'; });
+    await p.evaluate(() => { __T.G.lt.deck = 'gym'; });
     await sleep(250);
     const onBridge = await p.evaluate(() => ({
       hasClass: document.body.classList.contains('deck3d-on'),
       d3dHidden: document.getElementById('deck3d').hidden,
       d2dHidden: document.getElementById('deck').hidden,
     }));
-    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> lounge falls back to 2D');
+    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> gym falls back to 2D');
 
     await p.evaluate(() => { __T.G.lt.deck = 'engineering'; });
     await sleep(250);
@@ -1387,6 +1844,7 @@ async function checkBerthing(p, tag, reqs) {
     await checkBridge(p, tag, bridgeReqs);
     await checkSickbay(p, tag, sickbayReqs);
     await checkBerthing(p, tag, berthingReqs);
+    await checkLounge(p, tag, loungeReqs);
 
     ok(errs.length === 0, tag + ' decks3d=1: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();

@@ -388,9 +388,9 @@ export function visibleOn(deck) {
 // the turbolift and step out of it on the next deck; unseen crew are simply placed. Sleepers vanish into their cabin.
 const SPOT = (id, x, y, face, action, seat) => ({ id, x, y, face, action, t: [1e9, 1e9], ...(seat ? { seat } : {}) });
 const EAT = ["table1", "table3", "table5", "table6"].map(k => () => { const nd = NODEMAP[k]; return SPOT("eat-" + k, nd.seat.stand[0], nd.seat.stand[1], "down", "eat", k); });   // table 4 = the botanist's, mess = the Lt's
-const FUN = [SPOT("fun-bar", 0.37, 0.355, "up", "talk"), SPOT("fun-window", 0.70, 0.55, "right", null), SPOT("fun-bar2", 0.30, 0.40, "up", "talk"), SPOT("fun-window2", 0.72, 0.62, "right", null)];
+export const FUN = [SPOT("fun-bar", 0.37, 0.355, "up", "talk"), SPOT("fun-window", 0.70, 0.55, "right", null), SPOT("fun-bar2", 0.30, 0.40, "up", "talk"), SPOT("fun-window2", 0.72, 0.62, "right", null)];
 const BUNK = [SPOT("bunk-west", 0.20, 0.44, "up", null), SPOT("bunk-mid", 0.45, 0.44, "up", null), SPOT("bunk-east", 0.64, 0.44, "up", null)];
-const ARGUE = [SPOT("argue-a", 0.51, 0.362, "left", "talk"), SPOT("argue-b", 0.45, 0.362, "right", "talk")];   // P29b/P30: two facing spots on the open floor along the bar, clear of the fun-bar stools (the old .41,.40 was off the walk mask and snapped behind a patron)
+export const ARGUE = [SPOT("argue-a", 0.51, 0.362, "left", "talk"), SPOT("argue-b", 0.45, 0.362, "right", "talk")];   // P29b/P30: two facing spots on the open floor along the bar, clear of the fun-bar stools (the old .41,.40 was off the walk mask and snapped behind a patron)
 function placeFor(n, act) {
   const sl = SLOTMAP[n.slot], taken = id => ambient.some(a => a !== n && a.visit && a.visit.spot && a.visit.spot.id === id);
   const pick = (list, deck, inside) => { const free = list.filter(s => !taken(s.id)); const s = (free.length ? free : list)[idHash(n.occId) % (free.length || list.length)]; return { deck, spot: s, inside }; };

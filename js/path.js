@@ -171,16 +171,45 @@ function clearLine(deck, x0, y0, x1, y1) {
   }
   return true;
 }
+// Nearest clear point from which both ends of a blocked segment are in clear line of sight.
+function clearVia(deck, ax, ay, bx, by) {
+  let best = null, bestLen = Infinity;
+  const mx = (ax + bx) / 2, my = (ay + by) / 2;
+  for (let r = 1; r <= 12; r++) {
+    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = mx + dx * 0.05 / 1, y = my + dy * 0.05;
+      if (!isWalkable(deck, x, y)) continue;
+      if (!clearLine(deck, ax, ay, x, y) || !clearLine(deck, x, y, bx, by)) continue;
+      const len = Math.hypot(x - ax, y - ay) + Math.hypot(bx - x, by - y);
+      if (len < bestLen) { bestLen = len; best = [x, y]; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
 export function smooth(deck, fx0, fy0, pts) {
   if (!pts || pts.length < 2 || !isWalkable(deck, fx0, fy0)) return pts;
   const out = []; let ax = fx0, ay = fy0, i = 0;
   while (i < pts.length) {
     let j = pts.length - 1;
     while (j > i && !clearLine(deck, ax, ay, pts[j][0], pts[j][1])) j--;
+    // 3D grids are 4-connected, so the next cell centre can be out of clear line of sight around an inflated corner.
+    // Go there via a nearby clear point instead of walking the blocked straight segment.
+    const g3 = WALK3D[deck];
+    if (g3 && j === i && !clearLine(deck, ax, ay, pts[j][0], pts[j][1])) {
+      const via = clearVia(deck, ax, ay, pts[j][0], pts[j][1]);
+      if (via) out.push(via);
+    }
     out.push(pts[j]); ax = pts[j][0]; ay = pts[j][1]; i = j + 1;
   }
   const res = []; let px = fx0, py = fy0;
-  out.forEach((p, k) => { if (k === out.length - 1 || Math.hypot((p[0] - px) * 960, (p[1] - py) * 640) >= 8) { res.push(p); px = p[0]; py = p[1]; } });
+  out.forEach((p, k) => {
+    if (k === out.length - 1 || Math.hypot((p[0] - px) * 960, (p[1] - py) * 640) >= 8) { res.push(p); px = p[0]; py = p[1]; return; }
+    // Dropping a short corner waypoint is only safe if the segment that replaces it is still clear.
+    const nx = out[k + 1];
+    if (WALK3D[deck] && !clearLine(deck, px, py, nx[0], nx[1])) { res.push(p); px = p[0]; py = p[1]; }
+  });
   return res;
 }
 // Is the Lt standing somewhere sane? (used after load / mask swap)

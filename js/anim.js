@@ -139,6 +139,7 @@ export function walkStep(c, who, speed, dt) {
   }
   if (c.pathI >= c.path.length) done = true;
   const moved = dDist(c.x, c.y, px, py);
+  if (moved > 0 && who === "lt") { c.walkDX = c.x - px; c.walkDY = c.y - py; }   // last travel direction (3D idle facing)
   if (moved > 0) { c.walkPhase = (c.walkPhase || 0) + moved / stepLen(who, c.dir) * Math.PI; c.walkDist = (c.walkDist || 0) + moved; s.cad = moved / dt / stepLen(who, c.dir) * 2; }
   if (done) c.moving = false;
   return done;

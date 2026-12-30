@@ -1,0 +1,2744 @@
+{
+ "Curved bar": [
+  [
+   -4.3,
+   -2.94
+  ],
+  [
+   -4.097,
+   -2.901
+  ],
+  [
+   -3.894,
+   -2.862
+  ],
+  [
+   -3.691,
+   -2.824
+  ],
+  [
+   -3.487,
+   -2.787
+  ],
+  [
+   -3.284,
+   -2.751
+  ],
+  [
+   -3.081,
+   -2.718
+  ],
+  [
+   -2.878,
+   -2.686
+  ],
+  [
+   -2.675,
+   -2.657
+  ],
+  [
+   -2.472,
+   -2.631
+  ],
+  [
+   -2.269,
+   -2.607
+  ],
+  [
+   -2.066,
+   -2.587
+  ],
+  [
+   -1.862,
+   -2.57
+  ],
+  [
+   -1.659,
+   -2.557
+  ],
+  [
+   -1.456,
+   -2.548
+  ],
+  [
+   -1.253,
+   -2.542
+  ],
+  [
+   -1.05,
+   -2.54
+  ],
+  [
+   -0.847,
+   -2.542
+  ],
+  [
+   -0.644,
+   -2.548
+  ],
+  [
+   -0.441,
+   -2.557
+  ],
+  [
+   -0.237,
+   -2.57
+  ],
+  [
+   -0.034,
+   -2.587
+  ],
+  [
+   0.169,
+   -2.607
+  ],
+  [
+   0.372,
+   -2.631
+  ],
+  [
+   0.575,
+   -2.657
+  ],
+  [
+   0.778,
+   -2.686
+  ],
+  [
+   0.981,
+   -2.718
+  ],
+  [
+   1.184,
+   -2.751
+  ],
+  [
+   1.388,
+   -2.787
+  ],
+  [
+   1.591,
+   -2.824
+  ],
+  [
+   1.794,
+   -2.862
+  ],
+  [
+   1.997,
+   -2.901
+  ],
+  [
+   2.2,
+   -2.94
+  ],
+  [
+   2.2,
+   -3.83
+  ],
+  [
+   1.997,
+   -3.791
+  ],
+  [
+   1.794,
+   -3.752
+  ],
+  [
+   1.591,
+   -3.714
+  ],
+  [
+   1.388,
+   -3.677
+  ],
+  [
+   1.184,
+   -3.641
+  ],
+  [
+   0.981,
+   -3.608
+  ],
+  [
+   0.778,
+   -3.576
+  ],
+  [
+   0.575,
+   -3.547
+  ],
+  [
+   0.372,
+   -3.521
+  ],
+  [
+   0.169,
+   -3.497
+  ],
+  [
+   -0.034,
+   -3.477
+  ],
+  [
+   -0.237,
+   -3.46
+  ],
+  [
+   -0.441,
+   -3.447
+  ],
+  [
+   -0.644,
+   -3.438
+  ],
+  [
+   -0.847,
+   -3.432
+  ],
+  [
+   -1.05,
+   -3.43
+  ],
+  [
+   -1.253,
+   -3.432
+  ],
+  [
+   -1.456,
+   -3.438
+  ],
+  [
+   -1.659,
+   -3.447
+  ],
+  [
+   -1.862,
+   -3.46
+  ],
+  [
+   -2.066,
+   -3.477
+  ],
+  [
+   -2.269,
+   -3.497
+  ],
+  [
+   -2.472,
+   -3.521
+  ],
+  [
+   -2.675,
+   -3.547
+  ],
+  [
+   -2.878,
+   -3.576
+  ],
+  [
+   -3.081,
+   -3.608
+  ],
+  [
+   -3.284,
+   -3.641
+  ],
+  [
+   -3.487,
+   -3.677
+  ],
+  [
+   -3.691,
+   -3.714
+  ],
+  [
+   -3.894,
+   -3.752
+  ],
+  [
+   -4.097,
+   -3.791
+  ],
+  [
+   -4.3,
+   -3.83
+  ]
+ ],
+ "Back-bar shelving": [
+  [
+   -3.05,
+   -5.2
+  ],
+  [
+   0.95,
+   -5.2
+  ],
+  [
+   0.95,
+   -5.3
+  ],
+  [
+   -3.05,
+   -5.3
+  ]
+ ],
+ "Replicator bank": [
+  [
+   -8.8,
+   -1.45
+  ],
+  [
+   -8.25,
+   -1.45
+  ],
+  [
+   -8.25,
+   -3.65
+  ],
+  [
+   -8.8,
+   -3.65
+  ]
+ ],
+ "Galley west counter": [
+  [
+   -8.8,
+   -3.95
+  ],
+  [
+   -7.9,
+   -3.95
+  ],
+  [
+   -7.9,
+   -5.3
+  ],
+  [
+   -8.8,
+   -5.3
+  ]
+ ],
+ "Hydroponics trough": [
+  [
+   5.775,
+   5.22
+  ],
+  [
+   5.974,
+   5.188
+  ],
+  [
+   6.154,
+   5.097
+  ],
+  [
+   6.297,
+   4.954
+  ],
+  [
+   6.388,
+   4.774
+  ],
+  [
+   6.42,
+   4.575
+  ],
+  [
+   6.388,
+   4.376
+  ],
+  [
+   6.297,
+   4.196
+  ],
+  [
+   6.154,
+   4.053
+  ],
+  [
+   5.974,
+   3.962
+  ],
+  [
+   5.775,
+   3.93
+  ],
+  [
+   3.375,
+   3.93
+  ],
+  [
+   3.176,
+   3.962
+  ],
+  [
+   2.996,
+   4.053
+  ],
+  [
+   2.853,
+   4.196
+  ],
+  [
+   2.762,
+   4.376
+  ],
+  [
+   2.73,
+   4.575
+  ],
+  [
+   2.762,
+   4.774
+  ],
+  [
+   2.853,
+   4.954
+  ],
+  [
+   2.996,
+   5.097
+  ],
+  [
+   3.176,
+   5.188
+  ],
+  [
+   3.375,
+   5.22
+  ]
+ ],
+ "Lobby bench": [
+  [
+   -11.75,
+   1.38
+  ],
+  [
+   -10.15,
+   1.38
+  ],
+  [
+   -10.15,
+   0.8
+  ],
+  [
+   -11.75,
+   0.8
+  ]
+ ],
+ "Lobby plant": [
+  [
+   -8.95,
+   1.45
+  ],
+  [
+   -8.958,
+   1.383
+  ],
+  [
+   -8.98,
+   1.32
+  ],
+  [
+   -9.015,
+   1.263
+  ],
+  [
+   -9.063,
+   1.215
+  ],
+  [
+   -9.12,
+   1.18
+  ],
+  [
+   -9.183,
+   1.158
+  ],
+  [
+   -9.25,
+   1.15
+  ],
+  [
+   -9.317,
+   1.158
+  ],
+  [
+   -9.38,
+   1.18
+  ],
+  [
+   -9.437,
+   1.215
+  ],
+  [
+   -9.485,
+   1.263
+  ],
+  [
+   -9.52,
+   1.32
+  ],
+  [
+   -9.542,
+   1.383
+  ],
+  [
+   -9.55,
+   1.45
+  ],
+  [
+   -9.542,
+   1.517
+  ],
+  [
+   -9.52,
+   1.58
+  ],
+  [
+   -9.485,
+   1.637
+  ],
+  [
+   -9.437,
+   1.685
+  ],
+  [
+   -9.38,
+   1.72
+  ],
+  [
+   -9.317,
+   1.742
+  ],
+  [
+   -9.25,
+   1.75
+  ],
+  [
+   -9.183,
+   1.742
+  ],
+  [
+   -9.12,
+   1.72
+  ],
+  [
+   -9.063,
+   1.685
+  ],
+  [
+   -9.015,
+   1.637
+  ],
+  [
+   -8.98,
+   1.58
+  ],
+  [
+   -8.958,
+   1.517
+  ]
+ ],
+ "Window lounge sofa": [
+  [
+   5.9,
+   -3.29
+  ],
+  [
+   5.993,
+   -3.305
+  ],
+  [
+   6.076,
+   -3.347
+  ],
+  [
+   6.143,
+   -3.414
+  ],
+  [
+   6.185,
+   -3.497
+  ],
+  [
+   6.2,
+   -3.59
+  ],
+  [
+   6.2,
+   -3.91
+  ],
+  [
+   6.185,
+   -4.003
+  ],
+  [
+   6.143,
+   -4.086
+  ],
+  [
+   6.076,
+   -4.153
+  ],
+  [
+   5.993,
+   -4.195
+  ],
+  [
+   5.9,
+   -4.21
+  ],
+  [
+   4.2,
+   -4.21
+  ],
+  [
+   4.107,
+   -4.195
+  ],
+  [
+   4.024,
+   -4.153
+  ],
+  [
+   3.957,
+   -4.086
+  ],
+  [
+   3.915,
+   -4.003
+  ],
+  [
+   3.9,
+   -3.91
+  ],
+  [
+   3.9,
+   -3.59
+  ],
+  [
+   3.915,
+   -3.497
+  ],
+  [
+   3.957,
+   -3.414
+  ],
+  [
+   4.024,
+   -3.347
+  ],
+  [
+   4.107,
+   -3.305
+  ],
+  [
+   4.2,
+   -3.29
+  ]
+ ],
+ "Window lounge table": [
+  [
+   5.51,
+   -2.05
+  ],
+  [
+   5.498,
+   -2.152
+  ],
+  [
+   5.464,
+   -2.25
+  ],
+  [
+   5.41,
+   -2.337
+  ],
+  [
+   5.337,
+   -2.41
+  ],
+  [
+   5.25,
+   -2.464
+  ],
+  [
+   5.152,
+   -2.498
+  ],
+  [
+   5.05,
+   -2.51
+  ],
+  [
+   4.948,
+   -2.498
+  ],
+  [
+   4.85,
+   -2.464
+  ],
+  [
+   4.763,
+   -2.41
+  ],
+  [
+   4.69,
+   -2.337
+  ],
+  [
+   4.636,
+   -2.25
+  ],
+  [
+   4.602,
+   -2.152
+  ],
+  [
+   4.59,
+   -2.05
+  ],
+  [
+   4.602,
+   -1.948
+  ],
+  [
+   4.636,
+   -1.85
+  ],
+  [
+   4.69,
+   -1.763
+  ],
+  [
+   4.763,
+   -1.69
+  ],
+  [
+   4.85,
+   -1.636
+  ],
+  [
+   4.948,
+   -1.602
+  ],
+  [
+   5.05,
+   -1.59
+  ],
+  [
+   5.152,
+   -1.602
+  ],
+  [
+   5.25,
+   -1.636
+  ],
+  [
+   5.337,
+   -1.69
+  ],
+  [
+   5.41,
+   -1.763
+  ],
+  [
+   5.464,
+   -1.85
+  ],
+  [
+   5.498,
+   -1.948
+  ]
+ ],
+ "Turbolift west door jamb": [
+  [
+   -11.315,
+   5.43
+  ],
+  [
+   -11.1,
+   5.43
+  ],
+  [
+   -11.1,
+   5.23
+  ],
+  [
+   -11.315,
+   5.23
+  ]
+ ],
+ "Turbolift east door jamb": [
+  [
+   -9.7,
+   5.43
+  ],
+  [
+   -9.485,
+   5.43
+  ],
+  [
+   -9.485,
+   5.23
+  ],
+  [
+   -9.7,
+   5.23
+  ]
+ ],
+ "Turbolift west side partition": [
+  [
+   -12.0,
+   5.42
+  ],
+  [
+   -11.315,
+   5.42
+  ],
+  [
+   -11.315,
+   5.24
+  ],
+  [
+   -12.0,
+   5.24
+  ]
+ ],
+ "Turbolift east side partition": [
+  [
+   -9.485,
+   5.42
+  ],
+  [
+   -8.8,
+   5.42
+  ],
+  [
+   -8.8,
+   5.24
+  ],
+  [
+   -9.485,
+   5.24
+  ]
+ ],
+ "North table west": [
+  [
+   -4.08,
+   0.57
+  ],
+  [
+   -3.976,
+   0.556
+  ],
+  [
+   -3.88,
+   0.516
+  ],
+  [
+   -3.797,
+   0.453
+  ],
+  [
+   -3.734,
+   0.37
+  ],
+  [
+   -3.694,
+   0.274
+  ],
+  [
+   -3.68,
+   0.17
+  ],
+  [
+   -3.68,
+   0.13
+  ],
+  [
+   -3.694,
+   0.026
+  ],
+  [
+   -3.734,
+   -0.07
+  ],
+  [
+   -3.797,
+   -0.153
+  ],
+  [
+   -3.88,
+   -0.216
+  ],
+  [
+   -3.976,
+   -0.256
+  ],
+  [
+   -4.08,
+   -0.27
+  ],
+  [
+   -4.47,
+   -0.27
+  ],
+  [
+   -4.574,
+   -0.256
+  ],
+  [
+   -4.67,
+   -0.216
+  ],
+  [
+   -4.753,
+   -0.153
+  ],
+  [
+   -4.816,
+   -0.07
+  ],
+  [
+   -4.856,
+   0.026
+  ],
+  [
+   -4.87,
+   0.13
+  ],
+  [
+   -4.87,
+   0.17
+  ],
+  [
+   -4.856,
+   0.274
+  ],
+  [
+   -4.816,
+   0.37
+  ],
+  [
+   -4.753,
+   0.453
+  ],
+  [
+   -4.67,
+   0.516
+  ],
+  [
+   -4.574,
+   0.556
+  ],
+  [
+   -4.47,
+   0.57
+  ]
+ ],
+ "North table middle": [
+  [
+   -1.935,
+   0.545
+  ],
+  [
+   -1.838,
+   0.532
+  ],
+  [
+   -1.748,
+   0.495
+  ],
+  [
+   -1.67,
+   0.435
+  ],
+  [
+   -1.61,
+   0.357
+  ],
+  [
+   -1.573,
+   0.267
+  ],
+  [
+   -1.56,
+   0.17
+  ],
+  [
+   -1.56,
+   0.13
+  ],
+  [
+   -1.573,
+   0.033
+  ],
+  [
+   -1.61,
+   -0.057
+  ],
+  [
+   -1.67,
+   -0.135
+  ],
+  [
+   -1.748,
+   -0.195
+  ],
+  [
+   -1.838,
+   -0.232
+  ],
+  [
+   -1.935,
+   -0.245
+  ],
+  [
+   -1.975,
+   -0.245
+  ],
+  [
+   -2.072,
+   -0.232
+  ],
+  [
+   -2.163,
+   -0.195
+  ],
+  [
+   -2.24,
+   -0.135
+  ],
+  [
+   -2.3,
+   -0.057
+  ],
+  [
+   -2.337,
+   0.033
+  ],
+  [
+   -2.35,
+   0.13
+  ],
+  [
+   -2.35,
+   0.17
+  ],
+  [
+   -2.337,
+   0.267
+  ],
+  [
+   -2.3,
+   0.358
+  ],
+  [
+   -2.24,
+   0.435
+  ],
+  [
+   -2.163,
+   0.495
+  ],
+  [
+   -2.072,
+   0.532
+  ],
+  [
+   -1.975,
+   0.545
+  ]
+ ],
+ "North table east": [
+  [
+   0.72,
+   0.57
+  ],
+  [
+   0.824,
+   0.556
+  ],
+  [
+   0.92,
+   0.516
+  ],
+  [
+   1.003,
+   0.453
+  ],
+  [
+   1.066,
+   0.37
+  ],
+  [
+   1.106,
+   0.274
+  ],
+  [
+   1.12,
+   0.17
+  ],
+  [
+   1.12,
+   0.13
+  ],
+  [
+   1.106,
+   0.026
+  ],
+  [
+   1.066,
+   -0.07
+  ],
+  [
+   1.003,
+   -0.153
+  ],
+  [
+   0.92,
+   -0.216
+  ],
+  [
+   0.824,
+   -0.256
+  ],
+  [
+   0.72,
+   -0.27
+  ],
+  [
+   0.33,
+   -0.27
+  ],
+  [
+   0.226,
+   -0.256
+  ],
+  [
+   0.13,
+   -0.216
+  ],
+  [
+   0.047,
+   -0.153
+  ],
+  [
+   -0.016,
+   -0.07
+  ],
+  [
+   -0.056,
+   0.026
+  ],
+  [
+   -0.07,
+   0.13
+  ],
+  [
+   -0.07,
+   0.17
+  ],
+  [
+   -0.056,
+   0.274
+  ],
+  [
+   -0.016,
+   0.37
+  ],
+  [
+   0.047,
+   0.453
+  ],
+  [
+   0.13,
+   0.516
+  ],
+  [
+   0.226,
+   0.556
+  ],
+  [
+   0.33,
+   0.57
+  ]
+ ],
+ "South table west": [
+  [
+   -5.38,
+   3.57
+  ],
+  [
+   -5.276,
+   3.556
+  ],
+  [
+   -5.18,
+   3.516
+  ],
+  [
+   -5.097,
+   3.453
+  ],
+  [
+   -5.034,
+   3.37
+  ],
+  [
+   -4.994,
+   3.274
+  ],
+  [
+   -4.98,
+   3.17
+  ],
+  [
+   -4.98,
+   3.13
+  ],
+  [
+   -4.994,
+   3.026
+  ],
+  [
+   -5.034,
+   2.93
+  ],
+  [
+   -5.097,
+   2.847
+  ],
+  [
+   -5.18,
+   2.784
+  ],
+  [
+   -5.276,
+   2.744
+  ],
+  [
+   -5.38,
+   2.73
+  ],
+  [
+   -5.77,
+   2.73
+  ],
+  [
+   -5.874,
+   2.744
+  ],
+  [
+   -5.97,
+   2.784
+  ],
+  [
+   -6.053,
+   2.847
+  ],
+  [
+   -6.116,
+   2.93
+  ],
+  [
+   -6.156,
+   3.026
+  ],
+  [
+   -6.17,
+   3.13
+  ],
+  [
+   -6.17,
+   3.17
+  ],
+  [
+   -6.156,
+   3.274
+  ],
+  [
+   -6.116,
+   3.37
+  ],
+  [
+   -6.053,
+   3.453
+  ],
+  [
+   -5.97,
+   3.516
+  ],
+  [
+   -5.874,
+   3.556
+  ],
+  [
+   -5.77,
+   3.57
+  ]
+ ],
+ "South table middle-west": [
+  [
+   -3.155,
+   3.545
+  ],
+  [
+   -3.058,
+   3.532
+  ],
+  [
+   -2.967,
+   3.495
+  ],
+  [
+   -2.89,
+   3.435
+  ],
+  [
+   -2.83,
+   3.357
+  ],
+  [
+   -2.793,
+   3.267
+  ],
+  [
+   -2.78,
+   3.17
+  ],
+  [
+   -2.78,
+   3.13
+  ],
+  [
+   -2.793,
+   3.033
+  ],
+  [
+   -2.83,
+   2.942
+  ],
+  [
+   -2.89,
+   2.865
+  ],
+  [
+   -2.967,
+   2.805
+  ],
+  [
+   -3.058,
+   2.768
+  ],
+  [
+   -3.155,
+   2.755
+  ],
+  [
+   -3.195,
+   2.755
+  ],
+  [
+   -3.292,
+   2.768
+  ],
+  [
+   -3.382,
+   2.805
+  ],
+  [
+   -3.46,
+   2.865
+  ],
+  [
+   -3.52,
+   2.942
+  ],
+  [
+   -3.557,
+   3.033
+  ],
+  [
+   -3.57,
+   3.13
+  ],
+  [
+   -3.57,
+   3.17
+  ],
+  [
+   -3.557,
+   3.267
+  ],
+  [
+   -3.52,
+   3.357
+  ],
+  [
+   -3.46,
+   3.435
+  ],
+  [
+   -3.383,
+   3.495
+  ],
+  [
+   -3.292,
+   3.532
+  ],
+  [
+   -3.195,
+   3.545
+  ]
+ ],
+ "South table middle-east": [
+  [
+   -0.58,
+   3.57
+  ],
+  [
+   -0.476,
+   3.556
+  ],
+  [
+   -0.38,
+   3.516
+  ],
+  [
+   -0.297,
+   3.453
+  ],
+  [
+   -0.234,
+   3.37
+  ],
+  [
+   -0.194,
+   3.274
+  ],
+  [
+   -0.18,
+   3.17
+  ],
+  [
+   -0.18,
+   3.13
+  ],
+  [
+   -0.194,
+   3.026
+  ],
+  [
+   -0.234,
+   2.93
+  ],
+  [
+   -0.297,
+   2.847
+  ],
+  [
+   -0.38,
+   2.784
+  ],
+  [
+   -0.476,
+   2.744
+  ],
+  [
+   -0.58,
+   2.73
+  ],
+  [
+   -0.97,
+   2.73
+  ],
+  [
+   -1.074,
+   2.744
+  ],
+  [
+   -1.17,
+   2.784
+  ],
+  [
+   -1.253,
+   2.847
+  ],
+  [
+   -1.316,
+   2.93
+  ],
+  [
+   -1.356,
+   3.026
+  ],
+  [
+   -1.37,
+   3.13
+  ],
+  [
+   -1.37,
+   3.17
+  ],
+  [
+   -1.356,
+   3.274
+  ],
+  [
+   -1.316,
+   3.37
+  ],
+  [
+   -1.253,
+   3.453
+  ],
+  [
+   -1.17,
+   3.516
+  ],
+  [
+   -1.074,
+   3.556
+  ],
+  [
+   -0.97,
+   3.57
+  ]
+ ],
+ "South table east": [
+  [
+   1.645,
+   3.545
+  ],
+  [
+   1.742,
+   3.532
+  ],
+  [
+   1.833,
+   3.495
+  ],
+  [
+   1.91,
+   3.435
+  ],
+  [
+   1.97,
+   3.357
+  ],
+  [
+   2.007,
+   3.267
+  ],
+  [
+   2.02,
+   3.17
+  ],
+  [
+   2.02,
+   3.13
+  ],
+  [
+   2.007,
+   3.033
+  ],
+  [
+   1.97,
+   2.942
+  ],
+  [
+   1.91,
+   2.865
+  ],
+  [
+   1.833,
+   2.805
+  ],
+  [
+   1.742,
+   2.768
+  ],
+  [
+   1.645,
+   2.755
+  ],
+  [
+   1.605,
+   2.755
+  ],
+  [
+   1.508,
+   2.768
+  ],
+  [
+   1.417,
+   2.805
+  ],
+  [
+   1.34,
+   2.865
+  ],
+  [
+   1.28,
+   2.942
+  ],
+  [
+   1.243,
+   3.033
+  ],
+  [
+   1.23,
+   3.13
+  ],
+  [
+   1.23,
+   3.17
+  ],
+  [
+   1.243,
+   3.267
+  ],
+  [
+   1.28,
+   3.357
+  ],
+  [
+   1.34,
+   3.435
+  ],
+  [
+   1.417,
+   3.495
+  ],
+  [
+   1.508,
+   3.532
+  ],
+  [
+   1.605,
+   3.545
+  ]
+ ],
+ "Chair NA-L": [
+  [
+   -4.875,
+   -0.57
+  ],
+  [
+   -4.275,
+   -0.57
+  ],
+  [
+   -4.275,
+   -1.13
+  ],
+  [
+   -4.875,
+   -1.13
+  ]
+ ],
+ "Chair NA-R": [
+  [
+   -4.275,
+   -0.57
+  ],
+  [
+   -3.675,
+   -0.57
+  ],
+  [
+   -3.675,
+   -1.13
+  ],
+  [
+   -4.275,
+   -1.13
+  ]
+ ],
+ "Chair NB": [
+  [
+   -2.255,
+   -0.57
+  ],
+  [
+   -1.655,
+   -0.57
+  ],
+  [
+   -1.655,
+   -1.13
+  ],
+  [
+   -2.255,
+   -1.13
+  ]
+ ],
+ "Chair NC-L": [
+  [
+   -0.075,
+   -0.57
+  ],
+  [
+   0.525,
+   -0.57
+  ],
+  [
+   0.525,
+   -1.13
+  ],
+  [
+   -0.075,
+   -1.13
+  ]
+ ],
+ "Chair NC-R": [
+  [
+   0.525,
+   -0.57
+  ],
+  [
+   1.125,
+   -0.57
+  ],
+  [
+   1.125,
+   -1.13
+  ],
+  [
+   0.525,
+   -1.13
+  ]
+ ],
+ "Chair SA-L": [
+  [
+   -6.175,
+   2.43
+  ],
+  [
+   -5.575,
+   2.43
+  ],
+  [
+   -5.575,
+   1.87
+  ],
+  [
+   -6.175,
+   1.87
+  ]
+ ],
+ "Chair SA-R": [
+  [
+   -5.575,
+   2.43
+  ],
+  [
+   -4.975,
+   2.43
+  ],
+  [
+   -4.975,
+   1.87
+  ],
+  [
+   -5.575,
+   1.87
+  ]
+ ],
+ "Chair SB": [
+  [
+   -3.475,
+   2.43
+  ],
+  [
+   -2.875,
+   2.43
+  ],
+  [
+   -2.875,
+   1.87
+  ],
+  [
+   -3.475,
+   1.87
+  ]
+ ],
+ "Chair SC-L": [
+  [
+   -1.375,
+   2.43
+  ],
+  [
+   -0.775,
+   2.43
+  ],
+  [
+   -0.775,
+   1.87
+  ],
+  [
+   -1.375,
+   1.87
+  ]
+ ],
+ "Chair SC-R": [
+  [
+   -0.775,
+   2.43
+  ],
+  [
+   -0.175,
+   2.43
+  ],
+  [
+   -0.175,
+   1.87
+  ],
+  [
+   -0.775,
+   1.87
+  ]
+ ],
+ "Chair SD": [
+  [
+   1.325,
+   2.43
+  ],
+  [
+   1.925,
+   2.43
+  ],
+  [
+   1.925,
+   1.87
+  ],
+  [
+   1.325,
+   1.87
+  ]
+ ],
+ "Wall inner outline": [
+  [
+   -12.0,
+   0.8
+  ],
+  [
+   -8.8,
+   0.8
+  ],
+  [
+   -8.8,
+   -5.3
+  ],
+  [
+   6.7,
+   -5.3
+  ],
+  [
+   6.7,
+   5.2
+  ],
+  [
+   -8.8,
+   5.2
+  ],
+  [
+   -8.8,
+   7.8
+  ],
+  [
+   -12.0,
+   7.8
+  ],
+  [
+   -12.0,
+   5.2
+  ],
+  [
+   -12.0,
+   5.2
+  ]
+ ],
+ "Wall outer outline": [
+  [
+   -12.3,
+   0.5
+  ],
+  [
+   -9.1,
+   0.5
+  ],
+  [
+   -9.1,
+   -6.05
+  ],
+  [
+   7.0,
+   -6.05
+  ],
+  [
+   7.0,
+   5.5
+  ],
+  [
+   -8.5,
+   5.5
+  ],
+  [
+   -8.5,
+   8.1
+  ],
+  [
+   -12.3,
+   8.1
+  ],
+  [
+   -12.3,
+   5.5
+  ],
+  [
+   -12.3,
+   5.5
+  ]
+ ],
+ "_walkable": {
+  "Lounge floor (flat, inside inner wall faces; lift doorway is walkable when the doors open)": [
+   [
+    -12.0,
+    0.8
+   ],
+   [
+    -8.8,
+    0.8
+   ],
+   [
+    -8.8,
+    -5.3
+   ],
+   [
+    6.7,
+    -5.3
+   ],
+   [
+    6.7,
+    5.2
+   ],
+   [
+    -8.8,
+    5.2
+   ],
+   [
+    -8.8,
+    7.8
+   ],
+   [
+    -12.0,
+    7.8
+   ],
+   [
+    -12.0,
+    5.2
+   ],
+   [
+    -12.0,
+    5.2
+   ]
+  ]
+ },
+ "_floor_heights": {
+  "all lounge floor": 0.0,
+  "note": "Lounge is single-level; floor_y is 0.0 everywhere."
+ },
+ "_stands": {
+  "Bar Counter": {
+   "x": -1.05,
+   "z": -1.98,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.56,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.4425,
+     0.3375
+    ]
+   },
+   "note": "south (guest) side of the standing bar, centre, facing north",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Turbolift": {
+   "x": -10.4,
+   "z": 6.65,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 1.15,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.145,
+     0.6625
+    ]
+   },
+   "note": "inside the lift car facing north toward the doors",
+   "marker": {
+    "x": -10.4,
+    "z": 5.33,
+    "floor_y": 0.0,
+    "facing": "up",
+    "source_2d": [
+     0.145,
+     0.555
+    ]
+   },
+   "reachable_inflated_0_26m": true
+  },
+  "Galley pass": {
+   "x": -7.28,
+   "z": -4.6,
+   "floor_y": 0.0,
+   "facing": "left",
+   "facing_vec": [
+    -1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.62,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.3,
+     0.36
+    ]
+   },
+   "note": "steward spot at the west-wall galley counter, facing west",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Bar west": {
+   "x": -3.4,
+   "z": -2.211,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.552,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.33,
+     0.35
+    ]
+   },
+   "note": "steward spot on the south (guest) side of the bar's west end, facing north",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Hydroponics": {
+   "x": 3.6,
+   "z": 3.3,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.63,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.56,
+     0.69
+    ]
+   },
+   "note": "botanist spot north of the hydroponics trough, facing south",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Hydroponics east": {
+   "x": 5.4,
+   "z": 3.3,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.63,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.7,
+     0.69
+    ]
+   },
+   "note": "botanist spot north of the hydroponics trough, east end, facing south",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Viewport": {
+   "x": 5.9,
+   "z": -0.3,
+   "floor_y": 0.0,
+   "facing": "right",
+   "facing_vec": [
+    1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.8,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.7,
+     0.55
+    ]
+   },
+   "note": "botanist spot by the east star windows, facing east",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Replicator": {
+   "x": -7.63,
+   "z": -2.55,
+   "floor_y": 0.0,
+   "facing": "left",
+   "facing_vec": [
+    -1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.62,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.6125,
+     0.28
+    ]
+   },
+   "note": "Thelev spot at the replicator bank on the west wall, facing west",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Floor": {
+   "x": -7.3,
+   "z": 0.6,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 1.5,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.33,
+     0.56
+    ]
+   },
+   "note": "Thelev idle spot west side of the room",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Table 1": {
+   "x": -5.295,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.42,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.4396,
+     0.4281
+    ]
+   },
+   "note": "approach beside chair NA-L (North table west); seat in _seats",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Mess Table": {
+   "x": -3.255,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.42,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.5667,
+     0.4281
+    ]
+   },
+   "note": "approach beside chair NA-R (North table west); seat in _seats",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Table 3": {
+   "x": 1.545,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.42,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.6937,
+     0.4234
+    ]
+   },
+   "note": "approach beside chair NC-R (North table east); seat in _seats",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Table 4": {
+   "x": -6.595,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.42,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.4469,
+     0.6
+    ]
+   },
+   "note": "approach beside chair SA-L (South table west); seat in _seats",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Table 5": {
+   "x": -1.795,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.42,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.5906,
+     0.5953
+    ]
+   },
+   "note": "approach beside chair SC-L (South table middle-east); seat in _seats",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Table 6": {
+   "x": 0.245,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.42,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.6448,
+     0.5906
+    ]
+   },
+   "note": "approach beside chair SC-R (South table middle-east); seat in _seats",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  }
+ },
+ "_seats": {
+  "Chair NA-L": {
+   "x": -4.575,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -5.295,
+    "z": -0.85,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the north table west, faces south toward the camera."
+  },
+  "Chair NA-R": {
+   "x": -3.975,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -3.255,
+    "z": -0.85,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the north table west, faces south toward the camera."
+  },
+  "Chair NB": {
+   "x": -1.955,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -2.675,
+    "z": -0.85,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the north table middle, faces south toward the camera."
+  },
+  "Chair NC-L": {
+   "x": 0.225,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -0.495,
+    "z": -0.85,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the north table east, faces south toward the camera."
+  },
+  "Chair NC-R": {
+   "x": 0.825,
+   "z": -0.85,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": 1.545,
+    "z": -0.85,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the north table east, faces south toward the camera."
+  },
+  "Chair SA-L": {
+   "x": -5.875,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -6.595,
+    "z": 2.15,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the south table west, faces south toward the camera."
+  },
+  "Chair SA-R": {
+   "x": -5.275,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -4.555,
+    "z": 2.15,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the south table west, faces south toward the camera."
+  },
+  "Chair SB": {
+   "x": -3.175,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -2.455,
+    "z": 2.15,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the south table middle-west, faces south toward the camera."
+  },
+  "Chair SC-L": {
+   "x": -1.075,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -1.795,
+    "z": 2.15,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the south table middle-east, faces south toward the camera."
+  },
+  "Chair SC-R": {
+   "x": -0.475,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": 0.245,
+    "z": 2.15,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the south table middle-east, faces south toward the camera."
+  },
+  "Chair SD": {
+   "x": 1.625,
+   "z": 2.15,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": 2.345,
+    "z": 2.15,
+    "clearance_m": 0.42,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered chair on the north side of the south table east, faces south toward the camera."
+  },
+  "Lobby bench": {
+   "x": -10.95,
+   "z": 1.14,
+   "floor_y": 0.0,
+   "seat_y": 0.45,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -10.95,
+    "z": 1.93,
+    "clearance_m": 0.55,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Backed onto the lobby north wall, faces south."
+  },
+  "Window lounge sofa left": {
+   "x": 4.55,
+   "z": -3.66,
+   "floor_y": 0.0,
+   "seat_y": 0.45,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": 4.05,
+    "z": -2.9,
+    "clearance_m": 0.409,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Faces south toward the camera."
+  },
+  "Window lounge sofa right": {
+   "x": 5.55,
+   "z": -3.66,
+   "floor_y": 0.0,
+   "seat_y": 0.45,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": 6.05,
+    "z": -2.9,
+    "clearance_m": 0.409,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Faces south toward the camera."
+  }
+ },
+ "_mapping": {
+  "design_space": "960x640 px, fractions fx = px/960, fy = py/640 (plate 1920x1280)",
+  "room_scale": 1.0,
+  "room_three_x": "17.88 * fx - 8.94",
+  "room_three_z": "11.92 * fy - 5.96",
+  "note": "Lounge v3 shrinks the room to 15.5 x 10.5 m with a 3.2 m lobby and keeps the v2 shell style and is laid out directly in metres (west lobby with the turbolift car to its south, galley and replicator on the west wall, standing curved bar with 4 m back-bar shelves and star windows on the north wall, five staggered dining tables in two rows, star windows and hydroponics on the east, low south wall), with real-size furniture and aisles of 1.2 m or more, so it is not a uniform scale of the plate. The room_* lines are the Bridge mapping for reference. The stand_fit is a per-axis least-squares fit from the 2D stand fractions to the v1 stands; use the exact stands above, not the fit. Three.js z = -blender y.",
+  "bridge_ax": 17.88,
+  "bridge_bx": -8.94,
+  "bridge_az": 11.92,
+  "bridge_bz": -5.96,
+  "stand_fit": {
+   "x": "22.4183 * fx + -13.9999",
+   "z": "18.8608 * fy + -9.0804",
+   "ax": 22.4183,
+   "bx": -13.9999,
+   "az": 18.8608,
+   "bz": -9.0804,
+   "residuals_m": {
+    "Bar Counter": {
+     "dx": 3.03,
+     "dz": 0.735,
+     "dist": 3.118
+    },
+    "Turbolift": {
+     "dx": 0.349,
+     "dz": 3.235,
+     "dist": 3.254
+    },
+    "Galley pass": {
+     "dx": -0.006,
+     "dz": -2.31,
+     "dist": 2.31
+    },
+    "Bar west": {
+     "dx": 3.202,
+     "dz": 0.268,
+     "dist": 3.213
+    },
+    "Hydroponics": {
+     "dx": 5.046,
+     "dz": -0.634,
+     "dist": 5.085
+    },
+    "Hydroponics east": {
+     "dx": 3.707,
+     "dz": -0.634,
+     "dist": 3.761
+    },
+    "Viewport": {
+     "dx": 4.207,
+     "dz": -1.593,
+     "dist": 4.499
+    },
+    "Replicator": {
+     "dx": -7.361,
+     "dz": 1.249,
+     "dist": 7.467
+    },
+    "Floor": {
+     "dx": -0.698,
+     "dz": -0.882,
+     "dist": 1.125
+    },
+    "Table 1": {
+     "dx": -1.9,
+     "dz": 0.156,
+     "dist": 1.907
+    },
+    "Mess Table": {
+     "dx": -2.71,
+     "dz": 0.156,
+     "dist": 2.714
+    },
+    "Table 3": {
+     "dx": -0.757,
+     "dz": 0.245,
+     "dist": 0.795
+    },
+    "Table 4": {
+     "dx": -3.364,
+     "dz": -0.086,
+     "dist": 3.365
+    },
+    "Table 5": {
+     "dx": -1.785,
+     "dz": 0.003,
+     "dist": 1.785
+    },
+    "Table 6": {
+     "dx": -0.96,
+     "dz": 0.091,
+     "dist": 0.965
+    }
+   },
+   "max_residual_m": 7.467
+  }
+ },
+ "_aisles": {
+  "Lift doorway": 1.4,
+  "Behind bar (bartender side)": 1.576,
+  "Bar south side to north row chairs": 1.425,
+  "North row tables to south row chairs": 1.374,
+  "Between north tables west gap": 1.33,
+  "Between north tables east gap": 1.49,
+  "Between south tables SA-SB": 1.41,
+  "Between south tables SB-SC": 1.41,
+  "Between south tables SC-SD": 1.41,
+  "South row tables to south wall": 1.63,
+  "South east table to hydroponics": 1.212,
+  "South east chair to hydroponics": 1.945,
+  "Dining to window lounge sofa": 3.638,
+  "Dining to window lounge table": 3.571,
+  "Dining to lobby plant": 2.805,
+  "Dining to east wall": 4.68,
+  "Galley to bar west end": 3.602
+ },
+ "_scale": {
+  "room_scale": 1.0,
+  "furniture": "real size",
+  "note": "Main room 18.6 x 12.6 m, west lobby 4.4 x 4.4 m, lift car 3.2 x 2.6 m. Dining tables 1.0 m diameter, 0.75 m high; bar 1.09 m high."
+ },
+ "_short_clearance": [],
+ "_stand_moves": {
+  "Turbolift": "2D lift stand is in the west lobby; the 3D stand is inside the lift car south of the lobby, as in Berthing v6",
+  "Bar Counter": "south (guest) side of the shortened standing bar, facing north",
+  "Bar west": "south (guest) side of the standing bar, west end, facing north",
+  "Galley pass": "moved east of the west-wall galley counter, facing west",
+  "Replicator": "Thelev's replicator spot, moved to the replicator bank on the west wall south of the galley, facing west",
+  "Dining group v4": "Table 1, Mess Table and Tables 3-6, with all dining seats and approach points, moved 0.75 m east with the dining carpet."
+ },
+ "_unreachable": [],
+ "_unreachable_pockets": [],
+ "_notes": "Coordinates are Three.js deck coords (x, z=-blender_y), metres. Solids block walking: the curved bar, back-bar shelving, replicator bank, galley counters, five dining tables and their eight chairs, hydroponics planters, the window lounge sofa and table, the lobby bench and plant, and the lift jambs and side partitions. Stands: the data.js nodes Mess Table, Table 1, 3, 4, 5, 6 (approach points beside their chairs) and Bar Counter, the Turbolift (inside the car facing north), the roster.js steward spots Galley pass, Bar west and the botanist spots Hydroponics, Hydroponics east, Viewport, plus Thelev's Replicator and Floor spots. Table seats are in _seats. Lounge v4: dining group moved 0.75 m east from v3 (0.80 m would narrow the planter gap below 1.2 m). Hydroponics trough solid follows the actual rounded outer rim instead of its v3 bounding rectangle; the planter model itself is unchanged. Clearances are exact distances to walls or solids; reachable means reachable from the lift with walls and solids inflated by 0.26 m.",
+ "_turbolift": {
+  "wall": "west lobby south wall, lift car north end",
+  "door_facing": "down",
+  "door_frame_width_m": 1.831,
+  "door_frame_height_m": 2.42,
+  "opening_width_m": 1.4,
+  "doorway": [
+   [
+    -11.1,
+    5.43
+   ],
+   [
+    -9.7,
+    5.43
+   ],
+   [
+    -9.7,
+    5.23
+   ],
+   [
+    -11.1,
+    5.23
+   ]
+  ],
+  "doorway_walkable": true,
+  "doorway_note": "Crew pass through the opening when the double doors open. Door leaves are not solids.",
+  "landing_pad": [
+   [
+    -11.45,
+    7.64
+   ],
+   [
+    -9.35,
+    7.64
+   ],
+   [
+    -9.35,
+    5.69
+   ],
+   [
+    -11.45,
+    5.69
+   ]
+  ],
+  "landing_pad_walkable": true
+ }
+}
