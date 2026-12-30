@@ -43,7 +43,7 @@ export const EN = {   // final art: engineering_spots.json new_frac (old names k
   racks: S("torpedo-racks", 0.7615, 0.3125, "right", "computer", [25, 50], 3), corridor: S("corridor-west", 0.1646, 0.5797, "down", null, [8, 16], 1),
   neCon: S("ne-console", 0.6792, 0.4406, "up", "computer", [25, 50], 3),
 };
-const MD = {
+export const MD = {
   bedN: S("bedside-north", 0.30, 0.30, "left", "computer", [25, 50], 3), bedS: S("bedside-south", 0.30, 0.60, "left", "computer", [25, 50], 3),
   surgery: S("surgery", 0.4208, 0.6969, "up", "computer", [20, 40], 2), office: S("office", 0.60, 0.2578, "up", "computer", [25, 50], 2),
   lab: S("lab-bench", 0.72, 0.53, "up", "computer", [25, 50], 3), labIdle: S("lab-floor", 0.66, 0.70, "down", null, [8, 16], 1),

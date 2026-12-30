@@ -433,6 +433,366 @@ async function checkBridge(p, tag, bridgeReqs) {
   await p.evaluate(()=>{__T.app.paused=window.__bridgePrevPaused;});
 }
 
+async function checkSickbay(p, tag, reqs) {
+  ok(reqs.length === 0, tag + ' sickbay assets not loaded before first Sickbay visit (' + reqs.length + ')');
+  await p.evaluate(() => { window.__sbPaused = __T.app.paused; __T.app.paused = true; window.__noSave = true; });
+  const ride = dest => p.evaluate(async dest => {
+    const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+    const { DECKS } = await import('/js/data.js');
+    const L = __T.G.lt, from = L.deck;
+    hud.closeLiftPanel();
+    L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; __T.G.ship.energy = 100;
+    crew.sendLiftPanel();
+    for (let i = 0; L.mode === 'walk' && i < 3000; i++) crew.stepLt(0.1);
+    const departure = __deck3d.deckTo3D(L.x, L.y);
+    hud.openLiftPanel();
+    document.querySelector('#liftList button[data-deck="' + dest + '"]').click();
+    let rode = !!L.lift;
+    for (let i = 0; (L.lift || L.mode === 'walk') && i < 200; i++) {
+      crew.stepLt(0.1); if (L.lift) rode = true;
+    }
+    __deck3d.deck3dPrepare(dest);
+    return { from, dest, rode, deck: L.deck, departure,
+      arrivalDelta: Math.hypot(L.x - DECKS[dest].lift.x, L.y - DECKS[dest].lift.y) };
+  }, dest);
+  const waitRoom = deck => p.waitForFunction(deck => {
+    __deck3d.deck3dPrepare(deck);
+    const s = __deck3d.deck3dStatus();
+    if (__T.G.lt.deck === deck && s.deck === deck && s.roomLoaded && s.roomVisible === deck + ':loaded') {
+      __deck3d.drawDeck3D(0, 0.05); return true;
+    }
+    return false;
+  }, deck, { timeout: 30000 });
+
+  const enter = await ride('medical');
+  await waitRoom('medical');
+  await sleep(100);
+
+  const result = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js'), pm = await import('/js/path.js');
+    const hud = await import('/js/ui/hud.js'), { DECKS } = await import('/js/data.js');
+    const amb = await import('/js/npc-ambient.js'), roster = await import('/js/roster.js');
+    const fp = await (await fetch('/assets/3d/decks/sickbay_footprints.json')).json();
+    const G = __T.G, L = G.lt, d3 = __deck3d, info = d3.deck3dSickbayInfo();
+    const pos = (x, z) => [(x + 12.069) / 24.138, (z + 8.046) / 16.092];
+    const xyz = (x = L.x, y = L.y) => ({ x: 24.138 * x - 12.069, z: 16.092 * y - 8.046 });
+    const reset = () => { hud.closeLiftPanel(); L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; G.ship.energy = 100; };
+    const render = (n = 1) => { for (let i = 0; i < n; i++) d3.drawDeck3D(0, 0.05); };
+    const findCrew = id => d3.deck3dStatus().crewActive.find(c => c.id === id);
+    const arrival = xyz();
+    const g = pm.getDeck3DPathing('medical');
+
+    const inside = (x, z, poly) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+      }
+      return c;
+    };
+    const nearEdge = (x, z, poly, pad) => {
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[j], b = poly[i], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+        const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+        if (Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < pad) return true;
+      }
+      return false;
+    };
+    const solids = Object.entries(fp).filter(([k]) => !k.startsWith('_') && !k.startsWith('Wall '))
+      .map(([name, poly]) => ({ name, poly, x0: Math.min(...poly.map(q => q[0])) - 0.26,
+        x1: Math.max(...poly.map(q => q[0])) + 0.26, z0: Math.min(...poly.map(q => q[1])) - 0.26,
+        z1: Math.max(...poly.map(q => q[1])) + 0.26 }));
+    const wall = fp['Wall inner outline'], floor = Object.values(fp._walkable);
+    const hit = (x, z) => {
+      if (!inside(x, z, wall) || !floor.some(f => inside(x, z, f))) return 'outside';
+      for (const s of solids) {
+        if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+        if (inside(x, z, s.poly) || nearEdge(x, z, s.poly, 0.2599)) return s.name;
+      }
+      return d3.deck3dFootprintHit(x, z, 0.2599, 'medical');
+    };
+    const stats = { route: 0, walk: 0, violations: 0, bad: [] };
+    const check = (q, kind, label) => {
+      stats[kind]++;
+      const h = hit(q.x, q.z);
+      if (h) { stats.violations++; if (stats.bad.length < 10) stats.bad.push({ kind, label, x: +q.x.toFixed(3), z: +q.z.toFixed(3), h }); }
+    };
+    let walkable = 0, blocked = 0, badCells = 0;
+    for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) {
+      if (!g.walk[cy * g.cols + cx]) { blocked++; continue; }
+      walkable++;
+      const [fx, fy] = pm.cellCenter(cx, cy, g.cols, g.rows), q = xyz(fx, fy);
+      if (hit(q.x, q.z)) badCells++;
+    }
+
+    const c = document.getElementById('deck3d');
+    const tapAt = (samples, match) => {
+      const r = c.getBoundingClientRect();
+      for (const q of samples) {
+        const s = d3.deck3dProjectPoint(...q);
+        if (!s || s.sx < 0 || s.sy < 0 || s.sx >= r.width || s.sy >= r.height) continue;
+        const h = d3.pickDeck3D(s.sx, s.sy);
+        if (!h || !match(h)) continue;
+        for (const type of ['pointerdown', 'pointerup']) {
+          const ev = new PointerEvent(type, { clientX: r.left + s.sx, clientY: r.top + s.sy, pointerId: 1, bubbles: true });
+          Object.defineProperty(ev, 'offsetX', { value: s.sx });
+          Object.defineProperty(ev, 'offsetY', { value: s.sy });
+          c.dispatchEvent(ev);
+        }
+        return true;
+      }
+      return false;
+    };
+    const orders = [];
+    const run = (name, st, mode) => {
+      reset();
+      // If already at the destination, begin from another stand.
+      const here = xyz();
+      if (Math.hypot(here.x - st.x, here.z - st.z) < 0.3) {
+        const other = name === 'Hall' ? fp._stands.Turbolift : fp._stands.Hall;
+        [L.x, L.y] = pos(other.x, other.z);
+      }
+      render();
+      const target = pos(st.x, st.z);
+      let issued = true;
+      if (mode === 'tap') {
+        if (name === 'Biobed') issued = tapAt([[st.marker.x, 0.8, st.marker.z]], h => h.hit && h.hit.kind === 'use' && h.hit.id === 'biobed');
+        else if (name === 'Turbolift') issued = tapAt([[st.marker.x, 1.25, st.marker.z]], h => h.hit && h.hit.kind === 'lift');
+        else issued = tapAt([...(st.seat ? [[st.seat[0], 0.5, st.seat[1]]] : []), [st.x, 0, st.z]],
+          h => !h.hit && Math.hypot(h.fx - target[0], h.fy - target[1]) < 1e-8);
+      } else if (mode === 'direct-walk') crew.sendTo(target[0], target[1], { kind: 'walk' });
+      else if (name === 'Biobed') crew.sendUse('biobed');
+      else if (name === 'Turbolift') crew.sendLiftPanel();
+      else crew.sendTo(target[0], target[1], { kind: 'walk' });
+      const intent = L.intent && { kind: L.intent.kind, node: L.intent.node };
+      const route = L.path ? L.path.map(q => q.slice()) : [];
+      let a = xyz();
+      for (const q of route) {
+        const b = xyz(q[0], q[1]);
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05));
+        for (let k = 0; k <= n; k++) check({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }, 'route', name);
+        a = b;
+      }
+      let prev = xyz();
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) {
+        crew.stepLt(0.05);
+        const q = xyz();
+        check(q, 'walk', name);
+        // Check interpolated movement too, so a step cannot skip a thin partition.
+        const n = Math.ceil(Math.hypot(q.x - prev.x, q.z - prev.z) / 0.08);
+        for (let k = 1; k < n; k++) {
+          const h = hit(prev.x + (q.x - prev.x) * k / n, prev.z + (q.z - prev.z) * k / n);
+          if (h) { stats.violations++; if (stats.bad.length < 10) stats.bad.push({ kind: 'between', name, h }); }
+        }
+        prev = q;
+      }
+      const end = xyz();
+      const intentOk = !!intent && (mode === 'walk' && name !== 'Biobed' ? true : false ||
+        (name === 'Biobed' ? (mode === 'direct-walk' ? intent.kind === 'walk' : intent.kind === 'use' && intent.node === 'biobed')
+          : name === 'Turbolift' ? (mode === 'direct-walk' ? intent.kind === 'walk' : intent.kind === 'liftPanel')
+          : intent.kind === 'walk'));
+      const correct = !!intent && (
+        (name === 'Biobed' || name === 'Turbolift') && mode !== 'direct-walk'
+          ? (name === 'Biobed' ? intent.kind === 'use' && intent.node === 'biobed' : intent.kind === 'liftPanel')
+          : intent.kind === 'walk');
+      orders.push({ name, mode, dist: +Math.hypot(end.x - st.x, end.z - st.z).toFixed(4),
+        good: issued && correct && route.length > 0 && L.mode !== 'walk' });
+      return intentOk;
+    };
+
+    for (const mode of ['tap', 'command']) for (const [name, st] of Object.entries(fp._stands)) run(name, st, mode);
+    run('Biobed', fp._stands.Biobed, 'direct-walk');
+    run('Turbolift', fp._stands.Turbolift, 'direct-walk');
+
+    // Lying pose: existing Idle clip rotated onto the mattress, head west.
+    const med = G.prog.med, savedInj = med.inj;
+    let lying = {};
+    const seats = [];
+    const npcs = ['doctor', 'nurse', 'science-tech'].map(s => __T.npcOf(s));
+    const savedNpcs = npcs.map(n => n && { ...n });
+    try {
+      reset();
+      const bs = fp._stands.Biobed;
+      [L.x, L.y] = pos(bs.x, bs.z); L.mode = 'use'; L.node = 'biobed';
+      med.inj = [];
+      render(3);
+      const lt = findCrew('lt');
+      lying.lt = { anim: lt && lt.anim, lying: lt && lt.lying, center: lt && lt.bedCenter, x: lt && lt.x,
+        y: lt && lt.y, z: lt && lt.z,
+        good: !!lt && lt.visible && lt.anim === 'Idle' && lt.lying === 'Biobed 3' &&
+          Math.hypot(lt.bedCenter[0] - fp._lie.Biobed.x, lt.bedCenter[2] - fp._lie.Biobed.z) < 0.001 &&
+          lt.y > fp._lie.Biobed.mattress_y && lt.x > fp._lie.Biobed.x };
+      med.inj = [{ id: 'test-patient-1' }, { id: 'test-patient-2' }, { id: 'test-patient-3' }];
+      render(3);
+      lying.patients = [0, 1, 2].map(i => {
+        const q = findCrew('sickbay-patient-' + i);
+        return { bed: q && q.lying, good: !!q && q.visible && q.lying === 'Biobed ' + [4, 2, 5][i] && q.anim === 'Idle' };
+      });
+      med.inj = [];
+
+      // Ambient crew sit facing south on the CMO chair and laboratory stools.
+      const session = [['cmo', 0], ['labW', 1], ['labM', 2], ['labE', 2]];
+      for (const [id, idx] of session) {
+        const n = npcs[idx], s = info.seats[id];
+        if (!n || !s) { seats.push({ id, good: false }); continue; }
+        reset(); [L.x, L.y] = pos(fp._stands.Hall.x, fp._stands.Hall.z);
+        const offered = n.cfg.spots.some(sp => sp.id === s.spot.id);
+        Object.assign(n, { deck: 'medical', hidden: false, x: s.spot.x, y: s.spot.y, mode: 'dwell',
+          path: null, action: null, dir: 'down', spot: s.spot });
+        render(3);
+        const q = findCrew(n.occId || n.slot || n.who);
+        seats.push({ id, offered, anim: q && q.anim, seat: q && q.seat, yaw: q && q.yaw,
+          x: q && +q.x.toFixed(3), y: q && +q.y.toFixed(3), z: q && +q.z.toFixed(3),
+          good: offered && !!q && q.visible && q.anim === 'Sit' && q.seat === id && Math.abs(q.yaw) < 0.001 &&
+            Math.hypot(q.x - s.x, q.z - s.z) < 0.02 && d3.deck3dFootprintHit(s.stand[0], s.stand[1], 0.38, 'medical') === null });
+      }
+    } finally {
+      med.inj = savedInj;
+      npcs.forEach((n, i) => { if (n) { for (const k of Object.keys(n)) delete n[k]; Object.assign(n, savedNpcs[i]); } });
+    }
+
+    // The Lt can tap a seat, walk to its approach point and sit; leaving the bed/seat restores upright pose.
+    const playerSeats = [];
+    for (const [id, s] of Object.entries(info.seats)) {
+      run('seat ' + id, { x: s.stand[0], z: s.stand[1], seat: [s.x, s.z] }, 'tap');
+      render(3);
+      const q = findCrew('lt');
+      playerSeats.push({ id, anim: q && q.anim, good: !!q && !q.lying && q.anim === 'Sit' && q.seat === id && Math.abs(q.yaw) < 0.001 });
+    }
+
+    reset(); [L.x, L.y] = pos(fp._stands.Hall.x, fp._stands.Hall.z); render(3);
+    const upright = findCrew('lt');
+    const restored = !!upright && !upright.lying && !upright.seat && Math.abs(upright.y) < 0.001 &&
+      Math.hypot(upright.x - fp._stands.Hall.x, upright.z - fp._stands.Hall.z) < 0.01;
+
+    const md = { 'Biobed': DECKS.medical.nodes.biobed, 'Turbolift': DECKS.medical.lift,
+      'Bedside north': roster.MD.bedN, 'Bedside south': roster.MD.bedS, Surgery: roster.MD.surgery,
+      Office: roster.MD.office, 'Lab bench': roster.MD.lab, 'Lab floor': roster.MD.labIdle, Hall: roster.MD.hall };
+    const mapping = Object.entries(md).map(([name, n]) => {
+      const q = xyz(n.x, n.y), st = fp._stands[name];
+      return Math.hypot(q.x - st.x, q.z - st.z);
+    });
+    const clearances = Object.entries(fp._stands).filter(([name, st]) =>
+      d3.deck3dFootprintHit(st.x, st.z, 0.3799, 'medical') !== null).map(([name]) => name);
+
+    const blockedTarget = pos(-0.7, -0.3);
+    const near = pm.nearestWalkablePoint('medical', ...blockedTarget);
+    const spot = amb.resolveSpot('medical', { x: blockedTarget[0], y: blockedTarget[1] });
+    crew.sendTo(...blockedTarget, { kind: 'walk' });
+    for (let i = 0; L.mode === 'walk' && i < 4000; i++) { crew.stepLt(0.05); check(xyz(), 'walk', 'blocked target'); }
+    const fallback = !pm.isWalkable('medical', ...blockedTarget) &&
+      [near, [spot.x, spot.y], [L.x, L.y]].every(q => {
+        const v = xyz(...q); return pm.isWalkable('medical', ...q) && Math.hypot(v.x + 0.7, v.z + 0.3) < 1.8;
+      });
+
+    d3.resetDeck3DCam(); render();
+    const frame = d3.deck3dSickbayInfo(), safe = frame.safe;
+    // Safe-area calculation happens during drawing.
+    const framingBad = [];
+    for (const [name, pts] of Object.entries(frame.frame)) {
+      for (const q of pts) {
+        const s = d3.deck3dProjectPoint(...q);
+        if (!s || s.sx < safe.left - 1 || s.sx > safe.right + 1 || s.sy < safe.top - 1 || s.sy > safe.bottom + 1)
+          framingBad.push({ name, q, s });
+      }
+    }
+    const e = pm.getDeck3DPathing('engineering'), b = pm.getDeck3DPathing('bridge');
+    const status = d3.deck3dStatus();
+    return { arrival, orders, stats, lying, seats, playerSeats, restored, framingBad, safe, fallback, clearances,
+      mappingMax: Math.max(...mapping), status: { roomVisible: status.roomVisible, bgLoaded: status.bgLoaded,
+        active: document.body.classList.contains('deck3d-on') },
+      grid: { cols: g.cols, rows: g.rows, walkable, blocked, badCells },
+      distinct: !!e && !!b && e.walk !== g.walk && b.walk !== g.walk && e.cols === 120 && b.cols === 120 };
+  });
+
+  const lift = { x: 0.126, z: 6.134 };
+  ok(enter.rode && enter.deck === 'medical' && Math.hypot(result.arrival.x - lift.x, result.arrival.z - lift.z) < 0.15 &&
+    result.status.roomVisible === 'medical:loaded' && result.status.bgLoaded && result.status.active && result.distinct,
+    tag + ' turbolift ' + enter.from + ' -> Sickbay: ' + JSON.stringify({ arrival: result.arrival, ...result.status }));
+  ok(reqs.some(u => u.endsWith('/sickbay.glb')) && reqs.some(u => u.endsWith('/sickbay_footprints.json')),
+    tag + ' sickbay assets loaded on first visit');
+  ok(result.mappingMax < 0.001 && !result.clearances.length,
+    tag + ' sickbay exact supplied stands and 0.38 m clearance ' + JSON.stringify({ mappingMax: result.mappingMax, short: result.clearances }));
+  for (const mode of ['tap', 'command', 'direct-walk']) {
+    const list = result.orders.filter(o => o.mode === mode);
+    const bad = list.filter(o => !o.good || o.dist > 0.15);
+    ok(list.length > 0 && !bad.length, tag + ' sickbay ' + mode + ' orders: ' +
+      list.map(o => o.name + '=' + o.dist.toFixed(3) + 'm').join(', ') + (bad.length ? ' BAD ' + JSON.stringify(bad) : ''));
+  }
+  ok(result.grid.cols === 150 && result.grid.rows === 100 && result.grid.badCells === 0 && result.grid.walkable > 0,
+    tag + ' sickbay grid ' + JSON.stringify(result.grid));
+  ok(result.stats.route > 100 && result.stats.walk > 100 && result.stats.violations === 0,
+    tag + ' sickbay walk-clip ' + JSON.stringify(result.stats));
+  ok(result.seats.length === 4 && result.seats.every(s => s.good) && result.playerSeats.length === 4 && result.playerSeats.every(s => s.good),
+    tag + ' sickbay seating: ' + JSON.stringify({ crew: result.seats, lt: result.playerSeats }));
+  ok(result.lying.lt.good && result.lying.patients.every(q => q.good) && result.restored,
+    tag + ' sickbay biobed lying and upright restoration ' + JSON.stringify(result.lying));
+  ok(result.fallback, tag + ' sickbay blocked-target nearestWalkablePoint, sendTo and ambient resolveSpot');
+  ok(!result.framingBad.length, tag + ' sickbay framing: whole room and lift doors inside HUD-safe area ' +
+    JSON.stringify(result.safe) + (result.framingBad.length ? ' ' + JSON.stringify(result.framingBad.slice(0, 5)) : ''));
+
+  if (SHOTS) {
+    await p.evaluate(async () => {
+      const L = __T.G.lt, d3 = __deck3d, info = d3.deck3dSickbayInfo();
+      const bs = info.fp._stands.Biobed;
+      L.mode = 'use'; L.node = 'biobed'; L.path = null; L.intent = null;
+      [L.x, L.y] = d3.world3DToDeck(bs.x, bs.z);
+      window.__sbShot = { inj: __T.G.prog.med.inj, npcs: [] };
+      __T.G.prog.med.inj = [{ id: 'test-patient-1' }];
+      for (const [slot, id] of [['doctor', 'cmo'], ['nurse', 'labW'], ['science-tech', 'labM']]) {
+        const n = __T.npcOf(slot), s = info.seats[id];
+        if (!n) continue;
+        window.__sbShot.npcs.push([n, { ...n }]);
+        Object.assign(n, { deck: 'medical', hidden: false, x: s.spot.x, y: s.spot.y, mode: 'dwell', path: null, action: null, dir: 'down', spot: s.spot });
+      }
+      (await import('/js/ui/hud.js')).updateHud();
+      d3.resetDeck3DCam();
+      for (let i = 0; i < 16; i++) d3.drawDeck3D(0, 0.05);
+    });
+    await p.screenshot({ path: OUT + 'deck3d-sickbay-' + tag + '.png' });
+    await p.evaluate(() => {
+      const s = window.__sbShot;
+      __T.G.prog.med.inj = s.inj;
+      for (const [n, saved] of s.npcs) { for (const k of Object.keys(n)) delete n[k]; Object.assign(n, saved); }
+      delete window.__sbShot;
+      __deck3d.drawDeck3D(0, 0.05);
+    });
+  }
+
+  for (const dest of ['engineering', 'lounge', 'bridge']) {
+    const out = await ride(dest);
+    let good;
+    if (dest === 'lounge') {
+      await p.evaluate(() => { __T.app.paused = false; });
+      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
+      await p.evaluate(() => { __T.app.paused = true; });
+      good = await p.evaluate(() => __T.G.lt.deck === 'lounge' && !document.body.classList.contains('deck3d-on') &&
+        document.getElementById('deck3d').hidden && !document.getElementById('deck').hidden);
+    } else {
+      await waitRoom(dest);
+      good = await p.evaluate(dest => {
+        const q = __deck3d.deck3dStatus().crewActive.find(c => c.id === 'lt');
+        return __deck3d.deck3dStatus().roomVisible === dest + ':loaded' && !!q && !q.lying && !q.seat;
+      }, dest);
+    }
+    ok(out.rode && out.deck === dest && good && Math.hypot(out.departure.x - lift.x, out.departure.z - lift.z) < 0.15,
+      tag + ' turbolift Sickbay -> ' + dest + ' ' + JSON.stringify(out));
+    if (dest !== 'bridge') {
+      const back = await ride('medical');
+      await waitRoom('medical');
+      const at = await p.evaluate(() => {
+        const L = __T.G.lt;
+        return { x: 24.138 * L.x - 12.069, z: 16.092 * L.y - 8.046 };
+      });
+      ok(back.rode && Math.hypot(at.x - lift.x, at.z - lift.z) < 0.15,
+        tag + ' turbolift ' + dest + ' -> Sickbay ' + JSON.stringify(at));
+    }
+  }
+  ok(reqs.filter(u => u.endsWith('/sickbay.glb')).length === 1, tag + ' sickbay.glb cached across return visits');
+  await p.evaluate(() => { __T.app.paused = window.__sbPaused; });
+}
+
+
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: CHROME_ARGS });
 
@@ -442,7 +802,7 @@ async function checkBridge(p, tag, bridgeReqs) {
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
     const deck3dReqs = [], errs = [];
-    p.on('request', r => { if (r.url().includes('deck3d.js') || r.url().includes('bridge3d.js') || r.url().includes('assets/3d/decks/') || r.url().includes('space_bg_v9')) deck3dReqs.push(r.url()); });
+    p.on('request', r => { if (r.url().includes('deck3d.js') || r.url().includes('bridge3d.js') || r.url().includes('sickbay3d.js') || r.url().includes('assets/3d/decks/') || r.url().includes('space_bg_v9')) deck3dReqs.push(r.url()); });
     p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     p.on('pageerror', e => errs.push(e.message));
     p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
@@ -467,6 +827,15 @@ async function checkBridge(p, tag, bridgeReqs) {
     });
     ok(!defaultBridge.on && !defaultBridge.grid && defaultBridge.tactic === 0.2672 && deck3dReqs.length === 0,
       'default Bridge: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
+    await p.evaluate(() => { const L = __T.G.lt; L.deck = 'medical'; L.x = 0.51; L.y = 0.6875; L.mode = 'idle'; L.path = null; });
+    await sleep(300);
+    const defaultSickbay = await p.evaluate(async () => {
+      const pm = await import('/js/path.js'), { DECKS } = await import('/js/data.js');
+      return { on: document.body.classList.contains('deck3d-on'), grid: !!pm.getDeck3DPathing('medical'),
+        bed: DECKS.medical.nodes.biobed.x, lift: DECKS.medical.lift.y };
+    });
+    ok(!defaultSickbay.on && !defaultSickbay.grid && defaultSickbay.bed === 0.295 && defaultSickbay.lift === 0.6875 && deck3dReqs.length === 0,
+      'default Sickbay: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
     ok(errs.length === 0, 'default load: 0 console/page/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();
   }
@@ -477,7 +846,8 @@ async function checkBridge(p, tag, bridgeReqs) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mob ? 2 : 1, isMobile: mob, hasTouch: mob });
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
-    const errs = [], bgReqs = [], bridgeReqs = [];
+    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [];
+    p.on('request', r => { if (/sickbay3d\.js|assets\/3d\/decks\/sickbay/.test(r.url())) sickbayReqs.push(r.url()); });
     p.on('request', r => { if (/bridge3d\.js|assets\/3d\/decks\/bridge/.test(r.url())) bridgeReqs.push(r.url()); });
     p.on('request', r => { if (r.url().includes('space_bg_v9.webp')) bgReqs.push(r.url()); });
     p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
@@ -601,14 +971,14 @@ async function checkBridge(p, tag, bridgeReqs) {
       tag + ' decks3d=1: tap triggers Lt action (mode=' + tapRes.mode + ', pathLen=' + tapRes.pathLen + ')');
 
     // Deck switch fallback test
-    await p.evaluate(() => { __T.G.lt.deck = 'medical'; });
+    await p.evaluate(() => { __T.G.lt.deck = 'lounge'; });
     await sleep(250);
     const onBridge = await p.evaluate(() => ({
       hasClass: document.body.classList.contains('deck3d-on'),
       d3dHidden: document.getElementById('deck3d').hidden,
       d2dHidden: document.getElementById('deck').hidden,
     }));
-    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> medical falls back to 2D');
+    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> lounge falls back to 2D');
 
     await p.evaluate(() => { __T.G.lt.deck = 'engineering'; });
     await sleep(250);
@@ -620,6 +990,7 @@ async function checkBridge(p, tag, bridgeReqs) {
     ok(backEng.hasClass && !backEng.d3dHidden && backEng.d2dHidden, tag + ' deck switch -> engineering restores 3D');
 
     await checkBridge(p, tag, bridgeReqs);
+    await checkSickbay(p, tag, sickbayReqs);
 
     ok(errs.length === 0, tag + ' decks3d=1: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();

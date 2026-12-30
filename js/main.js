@@ -89,7 +89,7 @@ function ensureDeck3D() {
   }
   return null;
 }
-function useDeck3D() { return deck3dWanted() && !_d3dFail && (G.lt.deck === "engineering" || G.lt.deck === "bridge") && !G.lt.lift; }
+function useDeck3D() { return deck3dWanted() && !_d3dFail && (G.lt.deck === "engineering" || G.lt.deck === "bridge" || G.lt.deck === "medical") && !G.lt.lift; }
 function deck3dActive() { return !!(document.body.classList.contains("deck3d-on") && _d3d && _d3d.deck3dReady()); }
 function paintDeck(rt, dt) {
   if (deck3dCv && useDeck3D()) {
@@ -215,7 +215,7 @@ function tapDeck(sx, sy) {
     const res = _d3d.pickDeck3D(sx, sy);
     if (!res) return;
     fx = res.fx; fy = res.fy;
-    h = res.hit || hitTest(fx, fy);
+    h = res.hit || (G.lt.deck === "medical" ? null : hitTest(fx, fy));
     if (!h) { if (fx >= 0 && fy >= 0 && fx <= 1 && fy <= 1) { sendTo(fx, fy, { kind: "walk" }); _d3d.spawnTapRipple3D(fx, fy); } return; }
   } else {
     [fx, fy] = screenToDeck(sx, sy);
