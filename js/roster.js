@@ -49,7 +49,7 @@ export const MD = {
   lab: S("lab-bench", 0.72, 0.53, "up", "computer", [25, 50], 3), labIdle: S("lab-floor", 0.66, 0.70, "down", null, [8, 16], 1),
   hall: S("hall", 0.4583, 0.2531, "down", null, [8, 16], 1),
 };
-const BE = {
+export const BE = {
   doorW: S("cabin-west", 0.20, 0.44, "up", null, [20, 40], 2), doorM: S("cabin-mid", 0.45, 0.44, "up", null, [20, 40], 2),
   doorE: S("cabin-east", 0.64, 0.44, "up", null, [15, 30], 1), aft: S("aft-hall", 0.82, 0.62, "right", null, [15, 30], 2),
   lounge: S("seating", 0.72, 0.86, "down", "talk", [20, 40], 2),

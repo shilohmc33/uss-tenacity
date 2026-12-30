@@ -6,7 +6,7 @@ import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
 import * as SkeletonUtils from "../vendor/three/SkeletonUtils.js";
 import { G } from "../state.js";
 import { DECKS, SYSTEMS, NODEMAP } from "../data.js";
-import { EN, BR, MD, CREW_ROSTER } from "../roster.js";
+import { EN, BR, MD, BE, CREW_ROSTER } from "../roster.js";
 import { tren, trenSeat } from "../npc.js";
 import { setDeck3DPathing, snapToFloor, findPath, nearestWalkablePoint } from "../path.js";
 import { TREN } from "../data.js";
@@ -25,10 +25,11 @@ const MAX_DPR = 2;
 // 2D normalized deck coords (fx, fy) <-> 3D room meters (x, z), per deck.
 export const DECK_MAPS = {
   engineering: { ax: 17.88, bx: -9.375, az: 11.888, bz: -5.801, x0: -7.22, x1: 7.22, z0: -5.12, z1: 5.44 },
+  berthing:    { ax: 23.6, bx: -12.85, az: 17.9, bz: -8.85, x0: -11.73, x1: 9.53, z0: -7.98, z1: 8.12 },
   medical:     { ax: 24.138, bx: -12.069, az: 16.092, bz: -8.046, x0: -10.963, x1: 10.259, z0: -7.141, z1: 7.945 },
   bridge:      { ax: 17.88, bx: -8.94,  az: 11.92,  bz: -5.96,  x0: -8.10, x1: 8.10, z0: -4.30, z1: 3.62 },
 };
-const currentDeck = () => G.lt.deck === "bridge" || G.lt.deck === "medical" ? G.lt.deck : "engineering";
+const currentDeck = () => ["bridge", "medical", "berthing"].includes(G.lt.deck) ? G.lt.deck : "engineering";
 const mapOf = deck => DECK_MAPS[deck] || DECK_MAPS.engineering;
 
 export function deckTo3D(fx, fy, deck = currentDeck()) {
@@ -117,6 +118,7 @@ const SOLIDS_V9 = [
 export function deck3dFootprintHit(x, z, pad = CREW_RADIUS, deck = currentDeck()) {
   if (deck === "bridge") return bridge ? bridge.hit(x, z, pad) : "Bridge not loaded";
   if (deck === "medical") return sickbay ? sickbay.hit(x, z, pad) : "Sickbay not loaded";
+  if (deck === "berthing") return berthing ? berthing.hit(x, z, pad) : "Berthing not loaded";
   if (x < INTERIOR.x0 + pad || x > INTERIOR.x1 - pad || z < INTERIOR.z0 + pad || z > INTERIOR.z1 - pad) {
     return "InteriorWall";
   }
@@ -147,6 +149,7 @@ let grid3Stats = { cols: GRID3_COLS, rows: GRID3_ROWS, walkable: 0, blocked: 0 }
 
 export function deck3dGridStats(deck = currentDeck()) {
   if (deck === "medical" && sickbay) return { ...sickbay.stats };
+  if (deck === "berthing" && berthing) return { ...berthing.stats };
   return { ...(deck === "bridge" && bridge ? bridge.stats : grid3Stats) };
 }
 
@@ -409,6 +412,64 @@ function applySickbay3DPathing() {
 
 let renderer = null, scene = null, camera = null;
 let sickbay = null, sickbayGroup = null, sickbayBadge = null, sickbayStarted = false, sickbayFailed = false;
+let berthing = null, berthingGroup = null, berthingBadge = null, berthingStarted = false, berthingFailed = false;
+
+function applyBerthing3DPathing() {
+  const dk = DECKS.berthing, fp = berthing.fp;
+  const oldLift = [dk.lift.x, dk.lift.y];
+  const f = (x, z) => world3DToDeck(x, z, "berthing");
+  setDeck3DPathing("berthing", berthing.pathing);
+  const apply = (n, name) => {
+    const s = fp._stands[name], m = s.marker || { x: s.x + s.facing_vec[0] * 0.65, z: s.z + s.facing_vec[1] * 0.65 };
+    [n.x, n.y] = f(s.x, s.z);
+    [n.mx, n.my] = f(m.x, m.z);
+    if (name !== "Turbolift") n.face = s.facing;
+  };
+  apply(dk.lift, "Turbolift");
+  apply(dk.nodes.bunk, "Bunk");
+  dk.nodes.bunk.lie = f(fp._lie.Bunk.x, fp._lie.Bunk.z);
+
+  const ambient = { doorW: "Cabin west", doorM: "Cabin mid", doorE: "Cabin east", aft: "Aft hall", lounge: "Seating" };
+  for (const [key, name] of Object.entries(ambient)) {
+    const sp = BE[key], s = fp._stands[name];
+    [sp.x, sp.y] = f(s.x, s.z);
+    sp.face = s.facing;
+  }
+  // 3D-only seat spots beside the seven south-facing seats.
+  const seatSlots = { yeoman: ["bunkChair", "sofaL", "chair1", "bench"], crewman: ["games", "sofaR", "chair2"] };
+  for (const [slot, ids] of Object.entries(seatSlots)) {
+    const cfg = CREW_ROSTER.find(c => c.slot === slot);
+    if (!cfg) continue;
+    for (const id of ids) {
+      const seat = berthing.seats[id];
+      if (!seat || !seat.stand || cfg.spots.some(s => s.id === "berthing-seat-" + id)) continue;
+      const [x, y] = f(seat.stand[0], seat.stand[1]);
+      const spot = { id: "berthing-seat-" + id, x, y, face: "down", action: null, t: [20, 40], w: 2 };
+      seat.spot = spot;
+      cfg.spots.push(spot);
+    }
+  }
+
+  const L = G.lt;
+  // First ride into Berthing arrives at the 2D lift before the 3D assets finish loading.
+  if (L.deck === "berthing" && Math.hypot((L.x - oldLift[0]) * 960, (L.y - oldLift[1]) * 640) < 4 &&
+      (L.mode === "idle" || L.mode === "walk" || L.lift)) {
+    L.x = dk.lift.x; L.y = dk.lift.y;
+  }
+  if (L.deck === "berthing" && !L.lift) {
+    if (L.mode === "use" && L.node && dk.nodes[L.node]) {
+      L.x = dk.nodes[L.node].x; L.y = dk.nodes[L.node].y;
+    } else snapToFloor(L);
+    if (L.mode === "walk" && L.path && L.path.length) {
+      const it = L.intent || {};
+      const n = it.kind === "use" ? dk.nodes[it.node] : it.kind === "liftPanel" || it.kind === "liftRide" ? dk.lift : null;
+      const end = n ? [n.x, n.y] : L.path[L.path.length - 1];
+      const dest = berthing.pathing.isClearFrac(end[0], end[1]) ? end : nearestWalkablePoint("berthing", end[0], end[1]);
+      const p = findPath("berthing", L.x, L.y, dest[0], dest[1]);
+      if (p && p.length) { L.path = p; L.pathI = 0; }
+    }
+  }
+}
 let ready = false, failed = false, roomLoaded = false, bgLoaded = false, loadingStarted = false;
 let canvas = null, vw = 1, vh = 1, dpr = 1;
 let roomGroup = null, crewRoot = null, fxRoot = null;
@@ -472,6 +533,7 @@ export function deck3dPrepare(deck) {
   syncDeckRoom(deck);
   if (deck === "bridge") return !!(bridge && bridgeGroup && !bridgeFailed);
   if (deck === "medical") return !!(sickbay && sickbayGroup && !sickbayFailed);
+  if (deck === "berthing") return !!(berthing && berthingGroup && !berthingFailed);
   return true;
 }
 export function deck3dFailed() { return failed; }
@@ -480,7 +542,7 @@ export function deck3dStatus() {
     ready: deck3dReady(),
     failed,
     deck: currentDeck(),
-    roomLoaded: currentDeck() === "bridge" ? !!bridgeGroup : currentDeck() === "medical" ? !!sickbayGroup : roomLoaded,
+    roomLoaded: currentDeck() === "bridge" ? !!bridgeGroup : currentDeck() === "medical" ? !!sickbayGroup : currentDeck() === "berthing" ? !!berthingGroup : roomLoaded,
     roomVisible: renderedDeck,
     bgLoaded,
     grid3: deck3dGridStats(),
@@ -488,10 +550,13 @@ export function deck3dStatus() {
     crewActive: [...crewInstances.keys()].map(id => {
       const c = crewInstances.get(id);
       const base = { id, rig: c.rigKey, source: c.sourceKey, model: identifyCrewModel(c.root), anim: c.curAnim, x: +c.x.toFixed(2), z: +c.z.toFixed(2) };
-      if (currentDeck() === "bridge" || currentDeck() === "medical") Object.assign(base, {
+      if (["bridge", "medical", "berthing"].includes(currentDeck())) Object.assign(base, {
         visible: c.root.visible, x: c.root.position.x, y: c.root.position.y, z: c.root.position.z,
         yaw: c.root.rotation.y, seat: c.seat || null,
-        ...(currentDeck() === "medical" ? { lying: c.lying || null, bedCenter: c.lying ? c.bedCenter : null } : {}),
+        hipsY: hipsWorldY(c),
+        actions: Object.fromEntries(Object.entries(c.actions).map(([k, a]) => [k, +a.getEffectiveWeight().toFixed(3)])),
+        animTime: c.curAnim && c.actions[c.curAnim] ? +c.actions[c.curAnim].time.toFixed(3) : null,
+        ...(["medical", "berthing"].includes(currentDeck()) ? { lying: c.lying || null, bedCenter: c.lying ? c.bedCenter : null, minY: c.lying ? lowestVertexY(c) : null } : {}),
       });
       return base;
     }),
@@ -721,6 +786,32 @@ function loadBridge() {
   });
 }
 
+function loadBerthing() {
+  if (berthingStarted) return;
+  berthingStarted = true;
+  Promise.all([
+    import("./berthing3d.js"),
+    fetch(ASSET_BASE + "berthing_footprints.json").then(r => {
+      if (!r.ok) throw new Error("Berthing footprints HTTP " + r.status);
+      return r.json();
+    }),
+    new GLTFLoader().loadAsync(ASSET_BASE + "berthing.glb"),
+  ]).then(([mod, fp, gltf]) => {
+    berthing = mod.createBerthingGeometry(fp, CREW_RADIUS);
+    berthingGroup = gltf.scene;
+    scene.add(berthingGroup);
+    applyBerthing3DPathing();
+    berthingBadge = makeLabelSprite("TURBOLIFT");
+    berthingBadge.position.set(fp._stands.Turbolift.marker.x, 2.75, fp._stands.Turbolift.marker.z);
+    fxRoot.add(berthingBadge);
+    renderedDeck = null;
+    syncDeckRoom(currentDeck());
+  }).catch(err => {
+    console.warn("[deck3d] Berthing load failed:", err);
+    berthingFailed = true;
+  });
+}
+
 function loadSickbay() {
   if (sickbayStarted) return;
   sickbayStarted = true;
@@ -748,13 +839,15 @@ function loadSickbay() {
 }
 
 function syncDeckRoom(deck) {
-  if (deck !== "bridge" && deck !== "medical") deck = "engineering";
-  if (deck === "bridge") loadBridge(); else if (deck === "medical") loadSickbay(); else loadEngineering();
-  const room = deck === "bridge" ? bridgeGroup : deck === "medical" ? sickbayGroup : roomGroup;
+  if (deck !== "bridge" && deck !== "medical" && deck !== "berthing") deck = "engineering";
+  if (deck === "bridge") loadBridge(); else if (deck === "medical") loadSickbay(); else if (deck === "berthing") loadBerthing(); else loadEngineering();
+  const room = deck === "bridge" ? bridgeGroup : deck === "medical" ? sickbayGroup : deck === "berthing" ? berthingGroup : roomGroup;
   if (roomGroup) roomGroup.visible = deck === "engineering";
   if (bridgeGroup) bridgeGroup.visible = deck === "bridge";
   if (sickbayGroup) sickbayGroup.visible = deck === "medical";
   if (sickbayBadge) sickbayBadge.visible = deck === "medical";
+  if (berthingGroup) berthingGroup.visible = deck === "berthing";
+  if (berthingBadge) berthingBadge.visible = deck === "berthing";
   if (liftBadge) liftBadge.visible = deck === "engineering";
   for (const b of bridgeBadges) b.visible = deck === "bridge";
   const tag = deck + (room ? ":loaded" : ":loading");
@@ -774,6 +867,9 @@ function syncDeckRoom(deck) {
   }
 }
 
+export function deck3dBerthingInfo() {
+  return berthing ? { fp: berthing.fp, seats: berthing.seats, safe: bridgeSafe, frame: BERTHING_FRAME_POINTS } : null;
+}
 export function deck3dSickbayInfo() {
   return sickbay ? { fp: sickbay.fp, seats: sickbay.seats, safe: bridgeSafe, frame: SICKBAY_FRAME_POINTS } : null;
 }
@@ -938,9 +1034,37 @@ function bridgeAmbientSeat(n) {
   return NODEMAP[sp.seat] || null;
 }
 
-// Rotate the existing Idle clip onto its back: local +Y (head) -> west, local +Z (face) -> up.
+// Rotate the existing Idle clip onto its back: local +Z (face) -> up.
+// Head west: local +Y -> -X. Head north: local +Y -> -Z.
 const LIE_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
   new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)));
+const LIE_Q_NORTH = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+  new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)));
+const SIT_HIPS = 0.58;
+const _skinV = new THREE.Vector3();
+
+function hipsWorldY(inst) {
+  const hips = inst.root.getObjectByName("Hips");
+  if (!hips) return null;
+  inst.root.updateMatrixWorld(true);
+  return +hips.getWorldPosition(new THREE.Vector3()).y.toFixed(4);
+}
+
+function lowestVertexY(inst) {
+  inst.root.updateMatrixWorld(true);
+  let min = Infinity;
+  inst.root.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      _skinV.fromBufferAttribute(pos, i);
+      if (mesh.isSkinnedMesh) mesh.applyBoneTransform(i, _skinV);
+      _skinV.applyMatrix4(mesh.matrixWorld);
+      if (_skinV.y < min) min = _skinV.y;
+    }
+  });
+  return Number.isFinite(min) ? +min.toFixed(4) : null;
+}
 
 function resetLie(inst) {
   if (!inst.lying) return;
@@ -949,9 +1073,17 @@ function resetLie(inst) {
   inst.inited = false;
 }
 
-function layOnBiobed(inst, x, z, bed, dt) {
-  setCrewAnim(inst, "Idle", 1);
-  inst.mixer.update(dt);
+// One frozen Idle frame, with every other action stopped, laid on its back.
+function layOnBed(inst, x, z, bed, mattress, headNorth) {
+  for (const a of Object.values(inst.actions)) { a.stop(); a.setEffectiveWeight(0); }
+  const idle = inst.actions.Idle;
+  if (idle) {
+    idle.reset().setEffectiveWeight(1).play();
+    idle.paused = true;
+    idle.time = 0;
+  }
+  inst.curAnim = "Idle";
+  inst.mixer.update(0);
   inst.seat = null;
   inst.root.rotation.set(0, 0, 0);
   inst.root.position.set(0, 0, 0);
@@ -964,12 +1096,57 @@ function layOnBiobed(inst, x, z, bed, dt) {
     const hz = hips ? hips.getWorldPosition(v).z : 0;
     inst.lieBody = { centerY: hy / 2, length: hy, back: hz };
   }
-  // Local (x, y, z) -> world (-x component along z, +y -> -x, +z -> +y).
   const body = inst.lieBody;
-  inst.root.quaternion.copy(LIE_Q);
-  inst.root.position.set(x + body.centerY, sickbay.fp._lie.Biobed.mattress_y + 0.15 - body.back, z);
+  inst.root.quaternion.copy(headNorth ? LIE_Q_NORTH : LIE_Q);
+  // Back of the Idle pose is about 0.15 m behind the hips.
+  const y = mattress + 0.15 - body.back;
+  if (headNorth) inst.root.position.set(x, y, z + body.centerY);
+  else inst.root.position.set(x + body.centerY, y, z);
   inst.lying = bed;
-  inst.bedCenter = [x, sickbay.fp._lie.Biobed.mattress_y, z];
+  inst.bedCenter = [x, mattress, z];
+  // Keep the lowest limb on or above the mattress top.
+  const low = lowestVertexY(inst);
+  if (low != null && low < mattress + 0.005) inst.root.position.y += mattress + 0.005 - low;
+}
+
+function layOnBiobed(inst, x, z, bed) {
+  layOnBed(inst, x, z, bed, sickbay.fp._lie.Biobed.mattress_y, false);
+}
+
+function berthingSeatAt(x, z) {
+  for (const s of Object.values(berthing.seats)) {
+    if (s.stand && Math.hypot(x - s.stand[0], z - s.stand[1]) < 0.08) return s;
+  }
+  return null;
+}
+
+// Sit-clip hip height above the root differs by rig (measured): lt 0.5804, okafor 0.5411, kovac 0.58.
+function sitHipOffset(inst) {
+  const k = inst.sourceKey || inst.rigKey;
+  return k === "okafor" ? 0.5411 : k === "kovac" ? 0.58 : 0.5804;
+}
+
+// Seated on Sickbay/Berthing furniture: Sit at full weight, no crossfade from the previous clip.
+function snapSit(inst) {
+  const sit = inst.actions.Sit;
+  if (!sit) return;
+  for (const a of Object.values(inst.actions)) if (a !== sit) { a.stop(); a.setEffectiveWeight(0); }
+  if (inst.curAnim !== "Sit") sit.reset();
+  sit.setEffectiveWeight(1).setEffectiveTimeScale(1).play();
+  inst.curAnim = "Sit";
+}
+
+function placeOnBerthingSeat(inst, s) {
+  inst.root.position.set(s.x, +(s.top - sitHipOffset(inst)).toFixed(4), s.z);
+  inst.yaw = 0;
+  inst.seat = s.id;
+}
+
+function atLiftStand(p) {
+  const deck = currentDeck();
+  const fp = deck === "medical" ? sickbay && sickbay.fp : deck === "berthing" ? berthing && berthing.fp : null;
+  const st = fp && fp._stands.Turbolift;
+  return !!st && Math.hypot(p.x - st.x, p.z - st.z) < 0.35;
 }
 
 function sickbaySeatAt(x, z) {
@@ -980,7 +1157,7 @@ function sickbaySeatAt(x, z) {
 }
 
 function placeOnSickbaySeat(inst, s) {
-  inst.root.position.set(s.x, s.y, s.z);
+  inst.root.position.set(s.x, +(s.top - sitHipOffset(inst)).toFixed(4), s.z);
   inst.yaw = 0;
   inst.seat = s.id;
 }
@@ -989,7 +1166,8 @@ function updateCrew(dt) {
   const L = G.lt;
   const onBridge = currentDeck() === "bridge";
   const onSickbay = currentDeck() === "medical" && !!sickbay;
-  const exactWalk = (onBridge && bridge) || onSickbay;
+  const onBerthing = currentDeck() === "berthing" && !!berthing;
+  const exactWalk = (onBridge && bridge) || onSickbay || onBerthing;
   const activeIds = new Set();
   const chatPartner = ltChatPartner();
 
@@ -999,7 +1177,8 @@ function updateCrew(dt) {
     const lt = ensureCrewInstance("lt", "lt");
     if (lt) {
       const p = deckTo3D(L.x, L.y);
-      const ltLies = onSickbay && L.mode === "use" && L.node === "biobed";
+      const ltLies = (onSickbay && L.mode === "use" && L.node === "biobed") ||
+        (onBerthing && L.mode === "use" && L.node === "bunk");
       if (!ltLies) resetLie(lt);
       const vx = lt.inited && dt > 0.0001 ? (p.x - lt.x) / dt : 0;
       const vz = lt.inited && dt > 0.0001 ? (p.z - lt.z) / dt : 0;
@@ -1024,7 +1203,7 @@ function updateCrew(dt) {
         const s = SYSTEMS[L.repairSys];
         const mp = deckTo3D(s.mx, s.my);
         targetYaw = Math.atan2(mp.x - p.x, mp.z - p.z);
-      } else if (L.mode === "use" && nd && (onBridge || onSickbay)) {
+      } else if (L.mode === "use" && nd && (onBridge || onSickbay || onBerthing)) {
         targetYaw = faceDirToYaw(nd.face);
       } else if (L.mode === "use" && nd) {
         const mp = deckTo3D(nd.mx, nd.my);
@@ -1039,17 +1218,28 @@ function updateCrew(dt) {
       if (onBridge && bridge && seated && !moving) placeOnBridgeSeat(lt, nd.id);
       const sbSeat = onSickbay && !moving && L.mode === "idle" && !chatPartner ? sickbaySeatAt(p.x, p.z) : null;
       if (sbSeat) placeOnSickbaySeat(lt, sbSeat);
+      const beSeat = onBerthing && !moving && L.mode === "idle" && !chatPartner ? berthingSeatAt(p.x, p.z) : null;
+      if (beSeat) placeOnBerthingSeat(lt, beSeat);
+      // Lift arrival sets dir "down"; in these cars the doors are north of the stand, so face the doors.
+      if ((onSickbay || onBerthing) && !moving && !chatPartner && L.mode === "idle" && atLiftStand(p)) lt.yaw = Math.PI;
       lt.root.rotation.y = lt.yaw;
 
-      if (moving) setCrewAnim(lt, "Walk", clamp(spd * 0.75, 0.85, 1.45));
-      else if (seated || sbSeat) setCrewAnim(lt, "Sit", 1);
-      else if (L.mode === "repair" || (L.mode === "use" && !chatPartner)) setCrewAnim(lt, "Work", 1);
-      else setCrewAnim(lt, "Idle", 1);
-
       if (ltLies) {
-        const lie = sickbay.fp._lie.Biobed;
-        layOnBiobed(lt, lie.x, lie.z, "Biobed 3", dt);
-      } else lt.mixer.update(dt);
+        if (onBerthing) {
+          const lie = berthing.fp._lie.Bunk;
+          layOnBed(lt, lie.x, lie.z, "Bunk", lie.mattress_y, true);
+        } else {
+          const lie = sickbay.fp._lie.Biobed;
+          layOnBiobed(lt, lie.x, lie.z, "Biobed 3");
+        }
+      } else {
+        if (moving) setCrewAnim(lt, "Walk", clamp(spd * 0.75, 0.85, 1.45));
+        else if (sbSeat || beSeat) snapSit(lt);
+        else if (seated) setCrewAnim(lt, "Sit", 1);
+        else if (L.mode === "repair" || (L.mode === "use" && !chatPartner)) setCrewAnim(lt, "Work", 1);
+        else setCrewAnim(lt, "Idle", 1);
+        lt.mixer.update(dt);
+      }
     }
   }
 
@@ -1086,6 +1276,16 @@ function updateCrew(dt) {
         }
       }
       let sbCrewSeat = null;
+      if (onBerthing) {
+        sn = null;
+        if (n.mode === "dwell" && n.spot) {
+          const s = Object.values(berthing.seats).find(s => s.spot && s.spot.id === n.spot.id);
+          if (s && Math.hypot(p.x - s.stand[0], p.z - s.stand[1]) < 0.20) {
+            const occupied = [...crewInstances].some(([cid, c]) => c !== inst && activeIds.has(cid) && c.seat === s.id);
+            if (!occupied) sbCrewSeat = s;
+          }
+        }
+      }
       if (onSickbay) {
         sn = null;
         if (n.mode === "dwell" && n.spot) {
@@ -1123,15 +1323,19 @@ function updateCrew(dt) {
       if (!inst.inited) { inst.yaw = targetYaw; inst.inited = true; }
       else inst.yaw = lerpAngle(inst.yaw, targetYaw, 1 - Math.exp(-10 * dt));
       if (onBridge && bridge && sn && !moving) placeOnBridgeSeat(inst, sn.id);
-      if (sbCrewSeat && !moving) placeOnSickbaySeat(inst, sbCrewSeat);
-      else if (onSickbay && !moving && !talkingToLt && n.mode === "dwell" && n.spot && n.spot.face) {
+      if (sbCrewSeat && !moving) {
+        if (onBerthing) placeOnBerthingSeat(inst, sbCrewSeat);
+        else placeOnSickbaySeat(inst, sbCrewSeat);
+      }
+      else if ((onSickbay || onBerthing) && !moving && !talkingToLt && n.mode === "dwell" && n.spot && n.spot.face) {
         const face = faceDirToYaw(n.spot.face);
         inst.yaw = inst.inited ? lerpAngle(inst.yaw, face, 1 - Math.exp(-10 * dt)) : face;
       }
       inst.root.rotation.y = inst.yaw;
 
       if (moving) setCrewAnim(inst, "Walk", clamp(spd * 0.75, 0.85, 1.45));
-      else if (sn || sbCrewSeat) setCrewAnim(inst, "Sit", 1);
+      else if (sbCrewSeat) snapSit(inst);
+      else if (sn) setCrewAnim(inst, "Sit", 1);
       else if (n.action === "computer" || n.action === "weld" || n.action === "kneel") setCrewAnim(inst, "Work", 1);
       else setCrewAnim(inst, "Idle", 1);
 
@@ -1152,7 +1356,7 @@ function updateCrew(dt) {
       const poly = sickbay.fp[bed];
       const z = (Math.min(...poly.map(q => q[1])) + Math.max(...poly.map(q => q[1]))) / 2;
       inst.x = lie.x; inst.z = z; inst.fx = null; inst.fy = null; inst.inited = true;
-      layOnBiobed(inst, lie.x, z, bed, dt);
+      layOnBiobed(inst, lie.x, z, bed);
     });
   }
 
@@ -1210,7 +1414,7 @@ function updateFx(t, dt) {
     }
   }
 
-  if (currentDeck() === "medical") for (const sp of faultSprites.values()) sp.visible = false;
+  if (currentDeck() === "medical" || currentDeck() === "berthing") for (const sp of faultSprites.values()) sp.visible = false;
 
   // Repair progress ring under Lt while repairing
   if (repairRing) {
@@ -1279,6 +1483,23 @@ for (const x of [-6.4, 6.4]) {
 }
 BRIDGE_FRAME_POINTS.room.push([0, 2.85, -4.62], [0, 0, 3.94]);
 
+const BERTHING_FRAME_POINTS = { room: [], lift: [] };
+
+function berthingFramePoints() {
+  if (!BERTHING_FRAME_POINTS.room.length) {
+    const fp = berthing.fp;
+    for (const [x, z] of fp["Wall outer outline"]) {
+      BERTHING_FRAME_POINTS.room.push([x, -0.1, z], [x, 2.95, z]);
+    }
+    const d = fp._turbolift.doorway;
+    const x0 = Math.min(...d.map(q => q[0])), x1 = Math.max(...d.map(q => q[0]));
+    const z = d[0][1];
+    BERTHING_FRAME_POINTS.lift.push([x0, 0, z], [x1, 0, z], [x0, 2.42, z], [x1, 2.42, z]);
+    BERTHING_FRAME_POINTS.lift.push([fp._stands.Turbolift.x, 2.75, fp._stands.Turbolift.marker.z]);
+  }
+  return BERTHING_FRAME_POINTS;
+}
+
 const SICKBAY_FRAME_POINTS = {
   room: [],
   lift: [[-0.79, 0, 5.66], [1.041, 0, 5.66], [-0.79, 2.42, 5.66], [1.041, 2.42, 5.66]],
@@ -1301,7 +1522,7 @@ function sickbayFramePoints() {
 function updateBridgeCamera() {
   bridgeSafe = deck3dBridgeSafeArea();
   const safe = bridgeSafe;
-  const onSickbay = currentDeck() === "medical";
+  const onSickbay = currentDeck() === "medical" || currentDeck() === "berthing";
   if (onSickbay) {
     // In portrait the room fills the width; keep it above the corner zoom buttons if necessary.
     const el = document.getElementById("zoomCtl");
@@ -1322,9 +1543,10 @@ function updateBridgeCamera() {
     const dir = (onSickbay
       ? new THREE.Vector3(0, portrait ? 1.15 : 1.25, portrait ? 0.90 : 0.82)
       : new THREE.Vector3(0, portrait ? 1.0 : 1.05, portrait ? 0.90 : 0.88)).normalize();
-    const look = onSickbay ? new THREE.Vector3(-0.35, 0.8, 0.4) : new THREE.Vector3(0, 0.8, -0.25);
+    const look = currentDeck() === "berthing" ? new THREE.Vector3(-1.1, 0.8, 0.1)
+      : onSickbay ? new THREE.Vector3(-0.35, 0.8, 0.4) : new THREE.Vector3(0, 0.8, -0.25);
     camera.clearViewOffset();
-    const points = Object.values(onSickbay ? sickbayFramePoints() : BRIDGE_FRAME_POINTS).flat();
+    const points = Object.values(currentDeck() === "berthing" ? berthingFramePoints() : onSickbay ? sickbayFramePoints() : BRIDGE_FRAME_POINTS).flat();
     const measure = d => {
       camera.position.copy(look).addScaledVector(dir, d);
       camera.lookAt(look);
@@ -1387,9 +1609,9 @@ function updateBridgeCamera() {
 }
 
 function updateCamera(dt) {
-  const far = currentDeck() === "medical" ? 400 : 120;
+  const far = currentDeck() === "medical" || currentDeck() === "berthing" ? 400 : 120;
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
-  if ((currentDeck() === "bridge" && bridge) || (currentDeck() === "medical" && sickbay)) { updateBridgeCamera(); return; }
+  if ((currentDeck() === "bridge" && bridge) || (currentDeck() === "medical" && sickbay) || (currentDeck() === "berthing" && berthing)) { updateBridgeCamera(); return; }
   if (camera.view && camera.view.enabled) camera.clearViewOffset();
   const portrait = vh > vw;
   const lp = deckTo3D(G.lt.x, G.lt.y);
@@ -1562,8 +1784,48 @@ function pickSickbay3D(sx, sy) {
   return null;
 }
 
+function pickBerthing3D(sx, sy) {
+  const dk = DECKS.berthing, fp = berthing.fp;
+  const tapR = clamp(vw / 17, 16, 46);
+  let best = null, bd = tapR;
+  const consider = (q, result, radius = tapR) => {
+    const sc = projectToScreen(q[0], q[1], q[2]);
+    if (!sc) return;
+    const d = Math.hypot(sc.sx - sx, sc.sy - sy);
+    if (d < bd && d < radius) { bd = d; best = result; }
+  };
+  const bunk = dk.nodes.bunk, bs = fp._stands.Bunk;
+  for (const q of [[bs.marker.x, 0.8, bs.marker.z], [bs.x, 0.3, bs.z]])
+    consider(q, { hit: { kind: "use", id: "bunk" }, fx: bunk.x, fy: bunk.y });
+  const lm = fp._stands.Turbolift.marker;
+  for (const y of [0.85, 1.25, 1.8]) consider([lm.x, y, lm.z], { hit: { kind: "lift" }, fx: dk.lift.x, fy: dk.lift.y });
+  for (const s of Object.values(berthing.seats)) {
+    if (!s.spot) continue;
+    consider([s.x, 0.5, s.z], { hit: null, fx: s.spot.x, fy: s.spot.y }, Math.min(tapR, 18));
+  }
+  for (const key of ["doorW", "doorM", "doorE", "aft", "lounge"]) {
+    const sp = BE[key];
+    const p = deckTo3D(sp.x, sp.y, "berthing");
+    const sc = projectToScreen(p.x, 0, p.z);
+    if (!sc) continue;
+    const d = Math.hypot(sc.sx - sx, sc.sy - sy);
+    if (d < Math.min(10, tapR * 0.5) && (!best || d < bd)) { bd = d; best = { hit: null, fx: sp.x, fy: sp.y }; }
+  }
+  if (best) return best;
+  _ndc.set((sx / vw) * 2 - 1, -(sy / vh) * 2 + 1);
+  _raycaster.setFromCamera(_ndc, camera);
+  if (_raycaster.ray.intersectPlane(_floorPlane, _hitPt)) {
+    const [fx, fy] = world3DToDeck(_hitPt.x, _hitPt.z, "berthing");
+    if (berthing.pathing.isClearFrac(fx, fy)) return { hit: null, fx, fy };
+    const near = nearestWalkablePoint("berthing", fx, fy);
+    return { hit: null, fx: near[0], fy: near[1] };
+  }
+  return null;
+}
+
 export function pickDeck3D(sx, sy) {
   if (!camera || !vw || !vh) return null;
+  if (currentDeck() === "berthing") return berthing ? pickBerthing3D(sx, sy) : null;
   if (currentDeck() === "medical") return sickbay ? pickSickbay3D(sx, sy) : null;
   if (currentDeck() === "bridge") return bridge ? pickBridge3D(sx, sy) : null;
   const dk = DECKS.engineering;

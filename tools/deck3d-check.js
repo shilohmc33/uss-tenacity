@@ -793,6 +793,392 @@ async function checkSickbay(p, tag, reqs) {
 }
 
 
+async function checkBerthing(p, tag, reqs) {
+  ok(reqs.length === 0, tag + ' berthing assets not loaded before first Berthing visit (' + reqs.length + ')');
+  await p.evaluate(() => { window.__bePaused = __T.app.paused; __T.app.paused = true; window.__noSave = true; });
+  const ride = dest => p.evaluate(async dest => {
+    const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+    const L = __T.G.lt, from = L.deck;
+    hud.closeLiftPanel();
+    L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; __T.G.ship.energy = 100;
+    crew.sendLiftPanel();
+    for (let i = 0; L.mode === 'walk' && i < 3000; i++) crew.stepLt(0.1);
+    hud.openLiftPanel();
+    const btn = document.querySelector('#liftList button[data-deck="' + dest + '"]');
+    if (btn) btn.click();
+    let rode = !!L.lift;
+    for (let i = 0; (L.lift || L.mode === 'walk') && i < 200; i++) { crew.stepLt(0.1); if (L.lift) rode = true; }
+    hud.closeLiftPanel();
+    __deck3d.deck3dPrepare(dest);
+    return { from, dest, rode, deck: L.deck, clicked: !!btn };
+  }, dest);
+  const waitRoom = async deck => {
+    // Let the main loop swap the visible canvas to 3D (the app is paused for stepping only).
+    await p.evaluate(() => { __T.app.paused = false; });
+    await p.waitForFunction(deck => {
+      __deck3d.deck3dPrepare(deck);
+      const s = __deck3d.deck3dStatus();
+      const c = document.getElementById('deck3d');
+      if (__T.G.lt.deck === deck && s.deck === deck && s.roomLoaded && s.roomVisible === deck + ':loaded' &&
+          !c.hidden && c.getBoundingClientRect().width > 0) return true;
+      return false;
+    }, deck, { timeout: 30000 });
+    await p.evaluate(() => { __T.app.paused = true; __deck3d.drawDeck3D(0, 0.05); });
+  };
+  const ltState = () => p.evaluate(() => {
+    for (let i = 0; i < 20; i++) __deck3d.drawDeck3D(0, 0.05);
+    const L = __T.G.lt, c = __deck3d.deck3dStatus().crewActive.find(c => c.id === 'lt');
+    return { deck: L.deck, mode: L.mode, node: L.node, dir: L.dir, room: __deck3d.deck3dStatus().roomVisible,
+      x: c && +c.x.toFixed(3), z: c && +c.z.toFixed(3), yaw: c && +Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw)).toFixed(3),
+      anim: c && c.anim, lying: c && c.lying, seat: c && c.seat, hipsY: c && c.hipsY, minY: c && c.minY, actions: c && c.actions, animTime: c && c.animTime };
+  });
+
+  const enter = await ride('berthing');
+  await waitRoom('berthing');
+  await sleep(100);
+  const arrival = await ltState();
+  const north = yaw => Math.abs(Math.abs(yaw) - Math.PI) < 0.02;
+  ok(enter.rode && arrival.deck === 'berthing' && arrival.room === 'berthing:loaded' &&
+    Math.hypot(arrival.x - 2, arrival.z - 6.25) < 0.15 && north(arrival.yaw),
+    tag + ' turbolift ' + enter.from + ' -> Berthing, arrival faces north toward the doors: ' + JSON.stringify(arrival));
+  ok(reqs.some(u => u.endsWith('/berthing.glb')) && reqs.some(u => u.endsWith('/berthing_footprints.json')),
+    tag + ' berthing assets loaded on first visit');
+
+  const result = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js'), pm = await import('/js/path.js');
+    const hud = await import('/js/ui/hud.js'), { DECKS } = await import('/js/data.js');
+    const amb = await import('/js/npc-ambient.js'), roster = await import('/js/roster.js');
+    const fp = await (await fetch('/assets/3d/decks/berthing_footprints.json')).json();
+    const G = __T.G, L = G.lt, d3 = __deck3d, info = d3.deck3dBerthingInfo();
+    const AX = 23.6, BX = -12.85, AZ = 17.9, BZ = -8.85;
+    const pos = (x, z) => [(x - BX) / AX, (z - BZ) / AZ];
+    const xyz = (x = L.x, y = L.y) => ({ x: AX * x + BX, z: AZ * y + BZ });
+    const reset = () => { hud.closeLiftPanel(); L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; G.ship.energy = 100; };
+    const render = (n = 1) => { for (let i = 0; i < n; i++) d3.drawDeck3D(0, 0.05); };
+    const findCrew = id => d3.deck3dStatus().crewActive.find(c => c.id === id);
+    const g = pm.getDeck3DPathing('berthing');
+    const inside = (x, z, poly) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+      }
+      return c;
+    };
+    const nearEdge = (x, z, poly, pad) => {
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[j], b = poly[i], dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+        const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+        if (Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < pad) return true;
+      }
+      return false;
+    };
+    const solids = Object.entries(fp).filter(([k]) => !k.startsWith('_') && !k.startsWith('Wall '))
+      .map(([name, poly]) => ({ name, poly, x0: Math.min(...poly.map(q => q[0])) - 0.26,
+        x1: Math.max(...poly.map(q => q[0])) + 0.26, z0: Math.min(...poly.map(q => q[1])) - 0.26,
+        z1: Math.max(...poly.map(q => q[1])) + 0.26 }));
+    const wall = fp['Wall inner outline'], floor = Object.values(fp._walkable);
+    const hit = (x, z) => {
+      if (!inside(x, z, wall) || !floor.some(f => inside(x, z, f))) return 'outside';
+      for (const s of solids) {
+        if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+        if (inside(x, z, s.poly) || nearEdge(x, z, s.poly, 0.2599)) return s.name;
+      }
+      return d3.deck3dFootprintHit(x, z, 0.2599, 'berthing');
+    };
+    const stats = { route: 0, walk: 0, violations: 0, bad: [] };
+    const check = (q, kind, label) => {
+      stats[kind]++;
+      const h = hit(q.x, q.z);
+      if (h) { stats.violations++; if (stats.bad.length < 10) stats.bad.push({ kind, label, x: +q.x.toFixed(3), z: +q.z.toFixed(3), h }); }
+    };
+    let walkable = 0, blocked = 0, badCells = 0;
+    for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) {
+      if (!g.walk[cy * g.cols + cx]) { blocked++; continue; }
+      walkable++;
+      const [fx, fy] = pm.cellCenter(cx, cy, g.cols, g.rows), q = xyz(fx, fy);
+      if (hit(q.x, q.z)) badCells++;
+    }
+    const wash = fp['Washroom (closed, decorative)'];
+    const washC = [(Math.min(...wash.map(q => q[0])) + Math.max(...wash.map(q => q[0]))) / 2, (Math.min(...wash.map(q => q[1])) + Math.max(...wash.map(q => q[1]))) / 2];
+    const washBlocked = !pm.isWalkable('berthing', ...pos(...washC)) && !!d3.deck3dFootprintHit(washC[0], washC[1], 0, 'berthing');
+
+    const c = document.getElementById('deck3d');
+    const tapAt = (samples, match) => {
+      const r = c.getBoundingClientRect();
+      for (const q of samples) {
+        const s = d3.deck3dProjectPoint(...q);
+        if (!s || s.sx < 0 || s.sy < 0 || s.sx >= r.width || s.sy >= r.height) continue;
+        const h = d3.pickDeck3D(s.sx, s.sy);
+        if (!h || !match(h)) continue;
+        for (const type of ['pointerdown', 'pointerup']) {
+          const ev = new PointerEvent(type, { clientX: r.left + s.sx, clientY: r.top + s.sy, pointerId: 1, bubbles: true });
+          Object.defineProperty(ev, 'offsetX', { value: s.sx });
+          Object.defineProperty(ev, 'offsetY', { value: s.sy });
+          c.dispatchEvent(ev);
+        }
+        return true;
+      }
+      return false;
+    };
+    const orders = [];
+    const run = (name, st, mode) => {
+      reset();
+      const here = xyz();
+      if (Math.hypot(here.x - st.x, here.z - st.z) < 0.3) {
+        const other = name === 'Cabin mid' ? fp._stands.Turbolift : fp._stands['Cabin mid'];
+        [L.x, L.y] = pos(other.x, other.z);
+      }
+      render();
+      const target = pos(st.x, st.z);
+      let issued = true;
+      if (mode === 'tap') {
+        if (name === 'Bunk') issued = tapAt([[st.marker.x, 0.8, st.marker.z]], h => h.hit && h.hit.kind === 'use' && h.hit.id === 'bunk');
+        else if (name === 'Turbolift') issued = tapAt([[st.marker.x, 1.25, st.marker.z]], h => h.hit && h.hit.kind === 'lift');
+        else issued = tapAt([...(st.seat ? [[st.seat[0], 0.5, st.seat[1]]] : []), [st.x, 0, st.z]],
+          h => !h.hit && Math.hypot(h.fx - target[0], h.fy - target[1]) < 1e-8);
+      } else if (mode === 'direct-walk') crew.sendTo(target[0], target[1], { kind: 'walk' });
+      else if (name === 'Bunk') crew.sendUse('bunk');
+      else if (name === 'Turbolift') crew.sendLiftPanel();
+      else crew.sendTo(target[0], target[1], { kind: 'walk' });
+      const intent = L.intent && { kind: L.intent.kind, node: L.intent.node };
+      const route = L.path ? L.path.map(q => q.slice()) : [];
+      let a = xyz();
+      for (const q of route) {
+        const b = xyz(q[0], q[1]);
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05));
+        for (let k = 0; k <= n; k++) check({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }, 'route', name);
+        a = b;
+      }
+      let prev = xyz();
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) {
+        crew.stepLt(0.05);
+        const q = xyz();
+        check(q, 'walk', name);
+        const n = Math.ceil(Math.hypot(q.x - prev.x, q.z - prev.z) / 0.08);
+        for (let k = 1; k < n; k++) {
+          const h = hit(prev.x + (q.x - prev.x) * k / n, prev.z + (q.z - prev.z) * k / n);
+          if (h) { stats.violations++; if (stats.bad.length < 10) stats.bad.push({ kind: 'between', name, h }); }
+        }
+        prev = q;
+      }
+      const end = xyz();
+      const correct = !!intent && ((name === 'Bunk' || name === 'Turbolift') && mode !== 'direct-walk'
+        ? (name === 'Bunk' ? intent.kind === 'use' && intent.node === 'bunk' : intent.kind === 'liftPanel')
+        : intent.kind === 'walk');
+      orders.push({ name, mode, issued, dist: +Math.hypot(end.x - st.x, end.z - st.z).toFixed(4),
+        good: issued && correct && route.length > 0 && L.mode !== 'walk' });
+    };
+    for (const mode of ['tap', 'command']) for (const [name, st] of Object.entries(fp._stands)) run(name, st, mode);
+    run('Bunk', fp._stands.Bunk, 'direct-walk');
+    run('Turbolift', fp._stands.Turbolift, 'direct-walk');
+
+    // Bunk lying pose: frozen Idle frame, head north.
+    reset();
+    const bs = fp._stands.Bunk;
+    [L.x, L.y] = pos(bs.x, bs.z); L.mode = 'use'; L.node = 'bunk';
+    render(2);
+    const t0 = findCrew('lt');
+    render(30);
+    const lt = findCrew('lt'), lie = fp._lie.Bunk;
+    const clean = q => !!q && q.anim === 'Idle' && q.actions && q.actions.Idle > 0.999 &&
+      Object.entries(q.actions).every(([k, w]) => k === 'Idle' || w < 0.001);
+    const lying = { anim: lt && lt.anim, lying: lt && lt.lying, actions: lt && lt.actions, minY: lt && lt.minY,
+      mattress: lie.mattress_y, t0: t0 && t0.animTime, t1: lt && lt.animTime, center: lt && lt.bedCenter,
+      good: clean(lt) && lt.lying === 'Bunk' && lt.minY >= lie.mattress_y && t0.animTime === lt.animTime &&
+        Math.abs(lt.bedCenter[0] - lie.x) < 0.001 && Math.abs(lt.bedCenter[2] - lie.z) < 0.001 };
+
+    // Seats: ambient crew and the Lt sit facing south with hips at the seat top.
+    const seats = [], playerSeats = [];
+    const slots = ['yeoman', 'crewman'];
+    const npcs = slots.map(s => __T.npcOf(s));
+    const savedNpcs = npcs.map(n => n && { ...n });
+    try {
+      for (const [id, s] of Object.entries(info.seats)) {
+        const n = npcs.find(n => n && s.spot && n.cfg.spots.some(sp => sp.id === s.spot.id));
+        reset(); [L.x, L.y] = pos(fp._stands['Cabin mid'].x, fp._stands['Cabin mid'].z);
+        if (!n) { seats.push({ id, good: false, why: 'no crew offers seat' }); continue; }
+        Object.assign(n, { deck: 'berthing', hidden: false, x: s.spot.x, y: s.spot.y, mode: 'dwell', path: null, action: null, dir: 'down', spot: s.spot });
+        render(3);
+        const q = findCrew(n.occId || n.slot || n.who);
+        seats.push({ id, anim: q && q.anim, seat: q && q.seat, yaw: q && +q.yaw.toFixed(3), hipsY: q && q.hipsY, top: s.top,
+          good: !!q && q.visible && q.anim === 'Sit' && q.seat === id && Math.abs(q.yaw) < 0.001 &&
+            Math.abs(q.hipsY - s.top) <= 0.03 && Math.hypot(q.x - s.x, q.z - s.z) < 0.02 });
+        for (const k of Object.keys(n)) delete n[k];
+        Object.assign(n, savedNpcs[npcs.indexOf(n)]);
+      }
+    } finally {
+      npcs.forEach((n, i) => { if (n) { for (const k of Object.keys(n)) delete n[k]; Object.assign(n, savedNpcs[i]); } });
+    }
+    for (const [id, s] of Object.entries(info.seats)) {
+      run('seat ' + id, { x: s.stand[0], z: s.stand[1], seat: [s.x, s.z] }, 'tap');
+      render(3);
+      const q = findCrew('lt');
+      playerSeats.push({ id, anim: q && q.anim, hipsY: q && q.hipsY, top: s.top,
+        good: !!q && !q.lying && q.anim === 'Sit' && q.seat === id && Math.abs(q.yaw) < 0.001 && Math.abs(q.hipsY - s.top) <= 0.03 });
+    }
+    reset(); [L.x, L.y] = pos(fp._stands['Cabin mid'].x, fp._stands['Cabin mid'].z); render(3);
+    const up = findCrew('lt');
+    const restored = !!up && !up.lying && !up.seat && Math.abs(up.y) < 0.001;
+
+    const be = { Bunk: DECKS.berthing.nodes.bunk, Turbolift: DECKS.berthing.lift, 'Cabin west': roster.BE.doorW,
+      'Cabin mid': roster.BE.doorM, 'Cabin east': roster.BE.doorE, 'Aft hall': roster.BE.aft, Seating: roster.BE.lounge };
+    const mappingMax = Math.max(...Object.entries(be).map(([name, n]) => {
+      const q = xyz(n.x, n.y), st = fp._stands[name];
+      return Math.hypot(q.x - st.x, q.z - st.z);
+    }));
+    const clearances = Object.entries(fp._stands).filter(([, st]) => d3.deck3dFootprintHit(st.x, st.z, 0.3799, 'berthing') !== null).map(([n]) => n);
+
+    const blockedTarget = pos(washC[0], washC[1]);
+    const near = pm.nearestWalkablePoint('berthing', ...blockedTarget);
+    const spot = amb.resolveSpot('berthing', { x: blockedTarget[0], y: blockedTarget[1] });
+    reset();
+    crew.sendTo(...blockedTarget, { kind: 'walk' });
+    for (let i = 0; L.mode === 'walk' && i < 4000; i++) { crew.stepLt(0.05); check(xyz(), 'walk', 'washroom target'); }
+    const fallback = [near, [spot.x, spot.y], [L.x, L.y]].every(q => pm.isWalkable('berthing', ...q));
+
+    d3.resetDeck3DCam(); render();
+    const frame = d3.deck3dBerthingInfo(), safe = frame.safe, framingBad = [];
+    for (const [name, pts] of Object.entries(frame.frame)) for (const q of pts) {
+      const s = d3.deck3dProjectPoint(...q);
+      if (!s || s.sx < safe.left - 1 || s.sx > safe.right + 1 || s.sy < safe.top - 1 || s.sy > safe.bottom + 1) framingBad.push({ name, q, s });
+    }
+    const grids = ['engineering', 'bridge', 'medical'].map(d => pm.getDeck3DPathing(d));
+    const status = d3.deck3dStatus();
+    return { orders, stats, lying, seats, playerSeats, restored, framingBad, safe, fallback, clearances, mappingMax, washBlocked,
+      status: { roomVisible: status.roomVisible, bgLoaded: status.bgLoaded, active: document.body.classList.contains('deck3d-on') },
+      grid: { cols: g.cols, rows: g.rows, walkable, blocked, badCells },
+      distinct: grids.every(o => o && o.walk !== g.walk) };
+  });
+
+  for (const mode of ['tap', 'command', 'direct-walk']) {
+    const list = result.orders.filter(o => o.mode === mode);
+    const bad = list.filter(o => !o.good || o.dist > 0.15);
+    ok(list.length > 0 && !bad.length, tag + ' berthing ' + mode + ' orders: ' +
+      list.map(o => o.name + '=' + o.dist.toFixed(3) + 'm').join(', ') + (bad.length ? ' BAD ' + JSON.stringify(bad) : ''));
+  }
+  ok(result.mappingMax < 0.001 && !result.clearances.length && result.washBlocked && result.distinct && result.status.bgLoaded,
+    tag + ' berthing exact stands, clearance, closed washroom solid ' + JSON.stringify({ mappingMax: result.mappingMax, short: result.clearances, washBlocked: result.washBlocked }));
+  ok(result.grid.cols === 150 && result.grid.rows === 100 && result.grid.badCells === 0 && result.grid.walkable > 0,
+    tag + ' berthing grid ' + JSON.stringify(result.grid));
+  ok(result.stats.route > 100 && result.stats.walk > 100 && result.stats.violations === 0,
+    tag + ' berthing walk-clip ' + JSON.stringify(result.stats));
+  ok(result.seats.length === 7 && result.seats.every(s => s.good) && result.playerSeats.length === 7 && result.playerSeats.every(s => s.good) && result.restored,
+    tag + ' berthing seating ' + JSON.stringify({ crew: result.seats, lt: result.playerSeats, restored: result.restored }));
+  ok(result.lying.good, tag + ' berthing bunk lying pose ' + JSON.stringify(result.lying));
+  ok(result.fallback, tag + ' berthing washroom target nearestWalkablePoint, sendTo and ambient resolveSpot');
+  ok(!result.framingBad.length, tag + ' berthing framing: whole room and lift inside HUD-safe area ' +
+    JSON.stringify(result.safe) + (result.framingBad.length ? ' ' + JSON.stringify(result.framingBad.slice(0, 5)) : ''));
+
+  if (SHOTS) {
+    await p.evaluate(async () => {
+      const L = __T.G.lt, d3 = __deck3d, info = d3.deck3dBerthingInfo();
+      window.__beShot = [];
+      const bs = info.fp._stands.Bunk;
+      L.mode = 'use'; L.node = 'bunk'; L.path = null; L.intent = null;
+      [L.x, L.y] = d3.world3DToDeck(bs.x, bs.z, 'berthing');
+      for (const [slot, id] of [['yeoman', 'sofaL'], ['crewman', 'games']]) {
+        const n = __T.npcOf(slot), s = info.seats[id];
+        if (!n) continue;
+        window.__beShot.push([n, { ...n }]);
+        Object.assign(n, { deck: 'berthing', hidden: false, x: s.spot.x, y: s.spot.y, mode: 'dwell', path: null, action: null, dir: 'down', spot: s.spot });
+      }
+      (await import('/js/ui/hud.js')).updateHud();
+      d3.resetDeck3DCam();
+      for (let i = 0; i < 16; i++) d3.drawDeck3D(0, 0.05);
+    });
+    await p.screenshot({ path: OUT + 'deck3d-berthing-' + tag + '.png' });
+    await p.evaluate(() => {
+      for (const [n, saved] of window.__beShot) { for (const k of Object.keys(n)) delete n[k]; Object.assign(n, saved); }
+      delete window.__beShot;
+    });
+  }
+
+  // Lift facing on Sickbay, and the fixed biobed pose and stool height.
+  const toMed = await ride('medical');
+  await waitRoom('medical');
+  const medArrival = await ltState();
+  ok(toMed.rode && medArrival.deck === 'medical' && Math.hypot(medArrival.x - 0.126, medArrival.z - 6.134) < 0.15 && north(medArrival.yaw),
+    tag + ' turbolift Berthing -> Sickbay, arrival faces north toward the doors: ' + JSON.stringify(medArrival));
+  const fixes = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+    const L = __T.G.lt, d3 = __deck3d, info = d3.deck3dSickbayInfo();
+    const render = (n = 1) => { for (let i = 0; i < n; i++) d3.drawDeck3D(0, 0.05); };
+    const lt = () => d3.deck3dStatus().crewActive.find(c => c.id === 'lt');
+    hud.closeLiftPanel();
+    L.mode = 'idle'; L.node = null; L.path = null; L.intent = null;
+    crew.sendUse('biobed');
+    for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+    render(2);
+    const a = lt();
+    render(30);
+    const b = lt(), m = info.fp._lie.Biobed.mattress_y;
+    const clean = q => !!q && q.anim === 'Idle' && q.actions.Idle > 0.999 && Object.entries(q.actions).every(([k, w]) => k === 'Idle' || w < 0.001);
+    return { mode: L.mode, node: L.node, lying: b && b.lying, anim: b && b.anim, actions: b && b.actions, minY: b && b.minY, mattress: m,
+      frozen: a && b && a.animTime === b.animTime, seats: info.seats };
+  });
+  ok(fixes.mode === 'use' && fixes.node === 'biobed' && fixes.lying === 'Biobed 3' && fixes.anim === 'Idle' && fixes.frozen &&
+    fixes.actions.Idle > 0.999 && Object.entries(fixes.actions).every(([k, w]) => k === 'Idle' || w < 0.001) && fixes.minY >= fixes.mattress,
+    tag + ' sickbay biobed lying pose clean and above mattress ' + JSON.stringify(fixes));
+  if (SHOTS && tag === '1280x800') {
+    await p.evaluate(() => { __deck3d.zoomDeck3D(2.2); for (let i = 0; i < 6; i++) __deck3d.drawDeck3D(0, 0.05); });
+    await p.screenshot({ path: OUT + 'deck3d-sickbay-biobed-pose-1280x800.png' });
+    await p.evaluate(() => __deck3d.resetDeck3DCam());
+  }
+  const stool = await p.evaluate(async () => {
+    const crew = await import('/js/crew.js'), hud = await import('/js/ui/hud.js');
+    const L = __T.G.lt, d3 = __deck3d, info = d3.deck3dSickbayInfo();
+    const out = [];
+    for (const id of ['labW', 'labM', 'labE', 'cmo']) {
+      const s = info.seats[id];
+      hud.closeLiftPanel(); L.mode = 'idle'; L.node = null; L.path = null; L.intent = null;
+      crew.sendTo(s.spot.x, s.spot.y, { kind: 'walk' });
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+      for (let i = 0; i < 4; i++) d3.drawDeck3D(0, 0.05);
+      const q = d3.deck3dStatus().crewActive.find(c => c.id === 'lt');
+      out.push({ id, anim: q && q.anim, seat: q && q.seat, hipsY: q && q.hipsY, top: s.top, yaw: q && q.yaw,
+        good: !!q && q.anim === 'Sit' && q.seat === id && Math.abs(q.yaw) < 0.001 && (id === 'cmo' ? true : Math.abs(q.hipsY - s.top) <= 0.03) });
+    }
+    return out;
+  });
+  ok(stool.every(s => s.good), tag + ' sickbay stool/CMO seating ' + JSON.stringify(stool));
+  if (SHOTS && tag === '1280x800') {
+    await p.evaluate(() => {
+      const s = __deck3d.deck3dSickbayInfo().seats.labM;
+      // Zoom toward the lab stools by panning is not exposed; use max zoom.
+      __deck3d.zoomDeck3D(2.2);
+      for (let i = 0; i < 6; i++) __deck3d.drawDeck3D(0, 0.05);
+    });
+    await p.screenshot({ path: OUT + 'deck3d-sickbay-stool-seat-1280x800.png' });
+    await p.evaluate(() => __deck3d.resetDeck3DCam());
+  }
+
+  for (const dest of ['berthing', 'lounge']) {
+    const out = await ride(dest);
+    if (dest === 'berthing') {
+      await waitRoom('berthing');
+      const at = await ltState();
+      ok(out.rode && at.deck === 'berthing' && at.room === 'berthing:loaded' && Math.hypot(at.x - 2, at.z - 6.25) < 0.15 && north(at.yaw),
+        tag + ' turbolift Sickbay -> Berthing again ' + JSON.stringify(at));
+    } else {
+      await p.evaluate(() => { __T.app.paused = false; });
+      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
+      await p.evaluate(() => { __T.app.paused = true; });
+      const good = await p.evaluate(() => __T.G.lt.deck === 'lounge' && !document.body.classList.contains('deck3d-on'));
+      ok(out.rode && good, tag + ' turbolift Berthing -> lounge falls back to 2D ' + JSON.stringify(out));
+      const back = await ride('berthing');
+      await waitRoom('berthing');
+      const at = await ltState();
+      ok(back.rode && at.deck === 'berthing' && Math.hypot(at.x - 2, at.z - 6.25) < 0.15,
+        tag + ' turbolift lounge -> Berthing ' + JSON.stringify(at));
+    }
+  }
+  const toBridge = await ride('bridge');
+  await waitRoom('bridge');
+  ok(toBridge.rode && toBridge.deck === 'bridge', tag + ' turbolift Berthing -> Bridge ' + JSON.stringify(toBridge));
+  ok(reqs.filter(u => u.endsWith('/berthing.glb')).length === 1, tag + ' berthing.glb cached across return visits');
+  await p.evaluate(() => { __T.app.paused = window.__bePaused; });
+}
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: CHROME_ARGS });
 
@@ -802,7 +1188,7 @@ async function checkSickbay(p, tag, reqs) {
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
     const deck3dReqs = [], errs = [];
-    p.on('request', r => { if (r.url().includes('deck3d.js') || r.url().includes('bridge3d.js') || r.url().includes('sickbay3d.js') || r.url().includes('assets/3d/decks/') || r.url().includes('space_bg_v9')) deck3dReqs.push(r.url()); });
+    p.on('request', r => { if (r.url().includes('deck3d.js') || r.url().includes('bridge3d.js') || r.url().includes('sickbay3d.js') || r.url().includes('berthing3d.js') || r.url().includes('assets/3d/decks/') || r.url().includes('space_bg_v9')) deck3dReqs.push(r.url()); });
     p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     p.on('pageerror', e => errs.push(e.message));
     p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
@@ -836,6 +1222,14 @@ async function checkSickbay(p, tag, reqs) {
     });
     ok(!defaultSickbay.on && !defaultSickbay.grid && defaultSickbay.bed === 0.295 && defaultSickbay.lift === 0.6875 && deck3dReqs.length === 0,
       'default Sickbay: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
+    await p.evaluate(() => { const L = __T.G.lt; L.deck = 'berthing'; L.x = 0.612; L.y = 0.89; L.mode = 'idle'; L.path = null; });
+    await sleep(300);
+    const defaultBerthing = await p.evaluate(async () => {
+      const pm = await import('/js/path.js'), { DECKS } = await import('/js/data.js');
+      return { on: document.body.classList.contains('deck3d-on'), grid: !!pm.getDeck3DPathing('berthing'), bunk: DECKS.berthing.nodes.bunk.x, lift: DECKS.berthing.lift.y };
+    });
+    ok(!defaultBerthing.on && !defaultBerthing.grid && defaultBerthing.bunk === 0.8 && defaultBerthing.lift === 0.89 && deck3dReqs.length === 0,
+      'default Berthing: 2D unchanged, 0 deck3d requests (' + deck3dReqs.length + ')');
     ok(errs.length === 0, 'default load: 0 console/page/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();
   }
@@ -846,7 +1240,8 @@ async function checkSickbay(p, tag, reqs) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mob ? 2 : 1, isMobile: mob, hasTouch: mob });
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
-    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [];
+    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [], berthingReqs = [];
+    p.on('request', r => { if (/berthing3d\.js|assets\/3d\/decks\/berthing/.test(r.url())) berthingReqs.push(r.url()); });
     p.on('request', r => { if (/sickbay3d\.js|assets\/3d\/decks\/sickbay/.test(r.url())) sickbayReqs.push(r.url()); });
     p.on('request', r => { if (/bridge3d\.js|assets\/3d\/decks\/bridge/.test(r.url())) bridgeReqs.push(r.url()); });
     p.on('request', r => { if (r.url().includes('space_bg_v9.webp')) bgReqs.push(r.url()); });
@@ -991,6 +1386,7 @@ async function checkSickbay(p, tag, reqs) {
 
     await checkBridge(p, tag, bridgeReqs);
     await checkSickbay(p, tag, sickbayReqs);
+    await checkBerthing(p, tag, berthingReqs);
 
     ok(errs.length === 0, tag + ' decks3d=1: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();

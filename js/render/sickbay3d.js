@@ -94,7 +94,7 @@ export function createSickbayGeometry(fp, radius = 0.26) {
       const score = Math.hypot(dx, dz) + (id !== "cmo" ? Math.abs(dx) * 0.5 : 0);
       if (score < best) { best = score; stand = [px, pz]; }
     }
-    seats[id] = { id, name, x, z, y: 0, yaw: 0, stand };
+    seats[id] = { id, name, x, z, y: id === "cmo" ? 0 : +(0.686 - 0.58).toFixed(3), top: id === "cmo" ? 0.5 : 0.686, yaw: 0, stand };
   }
   return {
     fp, hit, seats, toDeck,
