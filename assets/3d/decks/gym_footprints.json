@@ -1,0 +1,1194 @@
+{
+ "Striking column": [
+  [
+   -7.96,
+   -1.2
+  ],
+  [
+   -7.974,
+   -1.304
+  ],
+  [
+   -8.014,
+   -1.4
+  ],
+  [
+   -8.077,
+   -1.483
+  ],
+  [
+   -8.16,
+   -1.546
+  ],
+  [
+   -8.256,
+   -1.586
+  ],
+  [
+   -8.36,
+   -1.6
+  ],
+  [
+   -8.464,
+   -1.586
+  ],
+  [
+   -8.56,
+   -1.546
+  ],
+  [
+   -8.643,
+   -1.483
+  ],
+  [
+   -8.706,
+   -1.4
+  ],
+  [
+   -8.746,
+   -1.304
+  ],
+  [
+   -8.76,
+   -1.2
+  ],
+  [
+   -8.746,
+   -1.096
+  ],
+  [
+   -8.706,
+   -1.0
+  ],
+  [
+   -8.643,
+   -0.917
+  ],
+  [
+   -8.56,
+   -0.854
+  ],
+  [
+   -8.464,
+   -0.814
+  ],
+  [
+   -8.36,
+   -0.8
+  ],
+  [
+   -8.256,
+   -0.814
+  ],
+  [
+   -8.16,
+   -0.854
+  ],
+  [
+   -8.077,
+   -0.917
+  ],
+  [
+   -8.014,
+   -1.0
+  ],
+  [
+   -7.974,
+   -1.096
+  ]
+ ],
+ "Weight rack": [
+  [
+   -3.85,
+   -4.75
+  ],
+  [
+   -1.45,
+   -4.75
+  ],
+  [
+   -1.45,
+   -5.3
+  ],
+  [
+   -3.85,
+   -5.3
+  ]
+ ],
+ "Equipment locker": [
+  [
+   -1.05,
+   -4.8
+  ],
+  [
+   0.55,
+   -4.8
+  ],
+  [
+   0.55,
+   -5.3
+  ],
+  [
+   -1.05,
+   -5.3
+  ]
+ ],
+ "Treadmill 1": [
+  [
+   2.9,
+   -4.068
+  ],
+  [
+   4.64,
+   -4.068
+  ],
+  [
+   4.64,
+   -4.932
+  ],
+  [
+   2.9,
+   -4.932
+  ]
+ ],
+ "Treadmill 2": [
+  [
+   2.9,
+   -1.978
+  ],
+  [
+   4.64,
+   -1.978
+  ],
+  [
+   4.64,
+   -2.842
+  ],
+  [
+   2.9,
+   -2.842
+  ]
+ ],
+ "Treadmill 3": [
+  [
+   2.9,
+   0.112
+  ],
+  [
+   4.64,
+   0.112
+  ],
+  [
+   4.64,
+   -0.752
+  ],
+  [
+   2.9,
+   -0.752
+  ]
+ ],
+ "Rest bench": [
+  [
+   2.95,
+   1.96
+  ],
+  [
+   4.6,
+   1.96
+  ],
+  [
+   4.6,
+   1.34
+  ],
+  [
+   2.95,
+   1.34
+  ]
+ ],
+ "Lobby bench": [
+  [
+   -11.75,
+   1.38
+  ],
+  [
+   -10.15,
+   1.38
+  ],
+  [
+   -10.15,
+   0.8
+  ],
+  [
+   -11.75,
+   0.8
+  ]
+ ],
+ "Lobby replicator": [
+  [
+   -9.62,
+   1.26
+  ],
+  [
+   -9.02,
+   1.26
+  ],
+  [
+   -9.02,
+   0.8
+  ],
+  [
+   -9.62,
+   0.8
+  ]
+ ],
+ "Turbolift west door jamb": [
+  [
+   -11.315,
+   5.43
+  ],
+  [
+   -11.1,
+   5.43
+  ],
+  [
+   -11.1,
+   5.23
+  ],
+  [
+   -11.315,
+   5.23
+  ]
+ ],
+ "Turbolift east door jamb": [
+  [
+   -9.7,
+   5.43
+  ],
+  [
+   -9.485,
+   5.43
+  ],
+  [
+   -9.485,
+   5.23
+  ],
+  [
+   -9.7,
+   5.23
+  ]
+ ],
+ "Turbolift west side partition": [
+  [
+   -12.0,
+   5.42
+  ],
+  [
+   -11.315,
+   5.42
+  ],
+  [
+   -11.315,
+   5.24
+  ],
+  [
+   -12.0,
+   5.24
+  ]
+ ],
+ "Turbolift east side partition": [
+  [
+   -9.485,
+   5.42
+  ],
+  [
+   -8.8,
+   5.42
+  ],
+  [
+   -8.8,
+   5.24
+  ],
+  [
+   -9.485,
+   5.24
+  ]
+ ],
+ "Sparring ring (walkable pad)": [
+  [
+   0.45,
+   0.2
+  ],
+  [
+   0.44,
+   -0.018
+  ],
+  [
+   0.412,
+   -0.234
+  ],
+  [
+   0.365,
+   -0.447
+  ],
+  [
+   0.299,
+   -0.655
+  ],
+  [
+   0.216,
+   -0.857
+  ],
+  [
+   0.115,
+   -1.05
+  ],
+  [
+   -0.002,
+   -1.234
+  ],
+  [
+   -0.135,
+   -1.407
+  ],
+  [
+   -0.282,
+   -1.568
+  ],
+  [
+   -0.443,
+   -1.715
+  ],
+  [
+   -0.616,
+   -1.848
+  ],
+  [
+   -0.8,
+   -1.965
+  ],
+  [
+   -0.993,
+   -2.066
+  ],
+  [
+   -1.195,
+   -2.149
+  ],
+  [
+   -1.403,
+   -2.215
+  ],
+  [
+   -1.616,
+   -2.262
+  ],
+  [
+   -1.832,
+   -2.29
+  ],
+  [
+   -2.05,
+   -2.3
+  ],
+  [
+   -2.268,
+   -2.29
+  ],
+  [
+   -2.484,
+   -2.262
+  ],
+  [
+   -2.697,
+   -2.215
+  ],
+  [
+   -2.905,
+   -2.149
+  ],
+  [
+   -3.107,
+   -2.066
+  ],
+  [
+   -3.3,
+   -1.965
+  ],
+  [
+   -3.484,
+   -1.848
+  ],
+  [
+   -3.657,
+   -1.715
+  ],
+  [
+   -3.818,
+   -1.568
+  ],
+  [
+   -3.965,
+   -1.407
+  ],
+  [
+   -4.098,
+   -1.234
+  ],
+  [
+   -4.215,
+   -1.05
+  ],
+  [
+   -4.316,
+   -0.857
+  ],
+  [
+   -4.399,
+   -0.655
+  ],
+  [
+   -4.465,
+   -0.447
+  ],
+  [
+   -4.512,
+   -0.234
+  ],
+  [
+   -4.54,
+   -0.018
+  ],
+  [
+   -4.55,
+   0.2
+  ],
+  [
+   -4.54,
+   0.418
+  ],
+  [
+   -4.512,
+   0.634
+  ],
+  [
+   -4.465,
+   0.847
+  ],
+  [
+   -4.399,
+   1.055
+  ],
+  [
+   -4.316,
+   1.257
+  ],
+  [
+   -4.215,
+   1.45
+  ],
+  [
+   -4.098,
+   1.634
+  ],
+  [
+   -3.965,
+   1.807
+  ],
+  [
+   -3.818,
+   1.968
+  ],
+  [
+   -3.657,
+   2.115
+  ],
+  [
+   -3.484,
+   2.248
+  ],
+  [
+   -3.3,
+   2.365
+  ],
+  [
+   -3.107,
+   2.466
+  ],
+  [
+   -2.905,
+   2.549
+  ],
+  [
+   -2.697,
+   2.615
+  ],
+  [
+   -2.484,
+   2.662
+  ],
+  [
+   -2.268,
+   2.69
+  ],
+  [
+   -2.05,
+   2.7
+  ],
+  [
+   -1.832,
+   2.69
+  ],
+  [
+   -1.616,
+   2.662
+  ],
+  [
+   -1.403,
+   2.615
+  ],
+  [
+   -1.195,
+   2.549
+  ],
+  [
+   -0.993,
+   2.466
+  ],
+  [
+   -0.8,
+   2.365
+  ],
+  [
+   -0.616,
+   2.248
+  ],
+  [
+   -0.443,
+   2.115
+  ],
+  [
+   -0.282,
+   1.968
+  ],
+  [
+   -0.135,
+   1.807
+  ],
+  [
+   -0.002,
+   1.634
+  ],
+  [
+   0.115,
+   1.45
+  ],
+  [
+   0.216,
+   1.257
+  ],
+  [
+   0.299,
+   1.055
+  ],
+  [
+   0.365,
+   0.847
+  ],
+  [
+   0.412,
+   0.634
+  ],
+  [
+   0.44,
+   0.418
+  ]
+ ],
+ "Stretching mat 1 (walkable pad)": [
+  [
+   -8.1,
+   -3.05
+  ],
+  [
+   -7.2,
+   -3.05
+  ],
+  [
+   -7.2,
+   -4.85
+  ],
+  [
+   -8.1,
+   -4.85
+  ]
+ ],
+ "Stretching mat 2 (walkable pad)": [
+  [
+   -6.9,
+   -3.05
+  ],
+  [
+   -6.0,
+   -3.05
+  ],
+  [
+   -6.0,
+   -4.85
+  ],
+  [
+   -6.9,
+   -4.85
+  ]
+ ],
+ "Stretching mat 3 (walkable pad)": [
+  [
+   -5.7,
+   -3.05
+  ],
+  [
+   -4.8,
+   -3.05
+  ],
+  [
+   -4.8,
+   -4.85
+  ],
+  [
+   -5.7,
+   -4.85
+  ]
+ ],
+ "Wall inner outline": [
+  [
+   -12.0,
+   0.8
+  ],
+  [
+   -8.8,
+   0.8
+  ],
+  [
+   -8.8,
+   -5.3
+  ],
+  [
+   4.7,
+   -5.3
+  ],
+  [
+   4.7,
+   4.2
+  ],
+  [
+   -8.8,
+   4.2
+  ],
+  [
+   -8.8,
+   7.8
+  ],
+  [
+   -12.0,
+   7.8
+  ],
+  [
+   -12.0,
+   5.2
+  ]
+ ],
+ "Wall outer outline": [
+  [
+   -12.3,
+   0.5
+  ],
+  [
+   -9.1,
+   0.5
+  ],
+  [
+   -9.1,
+   -6.05
+  ],
+  [
+   5.0,
+   -6.05
+  ],
+  [
+   5.0,
+   4.5
+  ],
+  [
+   -8.5,
+   4.5
+  ],
+  [
+   -8.5,
+   8.1
+  ],
+  [
+   -12.3,
+   8.1
+  ],
+  [
+   -12.3,
+   5.5
+  ],
+  [
+   -12.3,
+   5.5
+  ]
+ ],
+ "_walkable": {
+  "Gym floor (flat, inside inner wall faces; lift doorway walkable when doors open; sparring and stretching mats are walkable pads)": [
+   [
+    -12.0,
+    0.8
+   ],
+   [
+    -8.8,
+    0.8
+   ],
+   [
+    -8.8,
+    -5.3
+   ],
+   [
+    4.7,
+    -5.3
+   ],
+   [
+    4.7,
+    4.2
+   ],
+   [
+    -8.8,
+    4.2
+   ],
+   [
+    -8.8,
+    7.8
+   ],
+   [
+    -12.0,
+    7.8
+   ],
+   [
+    -12.0,
+    5.2
+   ]
+  ]
+ },
+ "_floor_heights": {
+  "all gym floor": 0.0,
+  "sparring ring top": 0.044,
+  "stretching mat top": 0.026,
+  "treadmill belt": 0.15,
+  "note": "Single-level floor; the mats are thin walkable pads.",
+  "fencing strip top": 0.003,
+  "sparring delta top": 0.047
+ },
+ "_stands": {
+  "Sparring Mat": {
+   "x": -2.65,
+   "z": 0.2,
+   "floor_y": 0.0,
+   "facing": "right",
+   "facing_vec": [
+    1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 4.0,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.4739583333333333,
+     0.625
+    ],
+    "marker": [
+     0.4739583333333333,
+     0.546875
+    ]
+   },
+   "note": "west half of the anbo-jyutsu ring, facing east toward the partner (data.js face right)",
+   "marker": null,
+   "reachable_inflated_0_26m": true,
+   "standing_surface_y": 0.044
+  },
+  "Sparring partner": {
+   "x": -1.45,
+   "z": 0.2,
+   "floor_y": 0.0,
+   "facing": "left",
+   "facing_vec": [
+    -1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 4.0,
+   "reachable": true,
+   "source_2d": null,
+   "note": "east half of the ring, facing west toward the Lt; 3D-only partner spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true,
+   "standing_surface_y": 0.044
+  },
+  "Turbolift": {
+   "x": -10.4,
+   "z": 6.65,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 1.15,
+   "reachable": true,
+   "source_2d": {
+    "stand": [
+     0.145,
+     0.6625
+    ]
+   },
+   "note": "inside the lift car facing north toward the doors",
+   "marker": {
+    "x": -10.4,
+    "z": 5.33,
+    "floor_y": 0.0,
+    "facing": "up",
+    "source_2d": [
+     0.145,
+     0.555
+    ]
+   },
+   "reachable_inflated_0_26m": true
+  },
+  "Punching bag": {
+   "x": -7.34,
+   "z": -1.2,
+   "floor_y": 0.0,
+   "facing": "left",
+   "facing_vec": [
+    -1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.62,
+   "reachable": true,
+   "source_2d": null,
+   "note": "east of the striking column, facing west toward it; 3D activity spot for the 2D bag",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Weight rack": {
+   "x": -2.65,
+   "z": -4.13,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.62,
+   "reachable": true,
+   "source_2d": null,
+   "note": "in front of the recessed north-wall weight rack, facing north; 3D activity spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Equipment locker": {
+   "x": -0.25,
+   "z": -4.18,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 0.62,
+   "reachable": true,
+   "source_2d": null,
+   "note": "in front of the recessed north-wall equipment locker, facing north; 3D activity spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true
+  },
+  "Treadmill 1": {
+   "x": 2.33,
+   "z": -4.5,
+   "floor_y": 0.0,
+   "facing": "right",
+   "facing_vec": [
+    1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.57,
+   "reachable": true,
+   "source_2d": null,
+   "note": "on the floor just behind (west of) the treadmill, facing east toward its console; step onto the belt to run; 3D activity spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true,
+   "standing_surface_y": 0.15,
+   "belt_stand": {
+    "x": 3.67,
+    "z": -4.5
+   }
+  },
+  "Treadmill 2": {
+   "x": 2.33,
+   "z": -2.41,
+   "floor_y": 0.0,
+   "facing": "right",
+   "facing_vec": [
+    1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.57,
+   "reachable": true,
+   "source_2d": null,
+   "note": "on the floor just behind (west of) the treadmill, facing east toward its console; step onto the belt to run; 3D activity spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true,
+   "standing_surface_y": 0.15,
+   "belt_stand": {
+    "x": 3.67,
+    "z": -2.41
+   }
+  },
+  "Treadmill 3": {
+   "x": 2.33,
+   "z": -0.32,
+   "floor_y": 0.0,
+   "facing": "right",
+   "facing_vec": [
+    1,
+    0
+   ],
+   "pose": "stand",
+   "clearance_m": 0.57,
+   "reachable": true,
+   "source_2d": null,
+   "note": "on the floor just behind (west of) the treadmill, facing east toward its console; step onto the belt to run; 3D activity spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true,
+   "standing_surface_y": 0.15,
+   "belt_stand": {
+    "x": 3.67,
+    "z": -0.32
+   }
+  },
+  "Stretching mats": {
+   "x": -6.45,
+   "z": -3.95,
+   "floor_y": 0.0,
+   "facing": "up",
+   "facing_vec": [
+    0,
+    -1
+   ],
+   "pose": "stand",
+   "clearance_m": 1.35,
+   "reachable": true,
+   "source_2d": null,
+   "note": "on the middle stretching mat in front of the mirror, facing north toward the mirror; 3D activity spot",
+   "marker": null,
+   "reachable_inflated_0_26m": true,
+   "standing_surface_y": 0.026
+  }
+ },
+ "_seats": {
+  "Rest bench": {
+   "x": 3.775,
+   "z": 1.71,
+   "floor_y": 0.0,
+   "seat_y": 0.45,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": 2.33,
+    "z": 1.71,
+    "clearance_m": 0.62,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Upholstered rest bench south of the treadmills under the east windows, back on its north side, faces south; 2.28 m of floor to the low south wall."
+  },
+  "Lobby bench": {
+   "x": -10.95,
+   "z": 1.14,
+   "floor_y": 0.0,
+   "seat_y": 0.45,
+   "facing": "down",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "approach": {
+    "x": -10.95,
+    "z": 2.0,
+    "clearance_m": 0.62,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Lobby bench against the lobby north wall, faces south (Lounge v4 lobby bench)."
+  }
+ },
+ "_mapping": {
+  "design_space": "960x640 px, fractions fx = px/960, fy = py/640 (plate 1920x1280)",
+  "room_scale": 1.0,
+  "note": "Gym v3 reuses the Lounge v4 lobby/lift geometry; the main room is shrunk to 13.5 x 9.5 m (east wall moved 2.0 m west, south wall moved 1.0 m north; the lobby's east side is closed between the old and new south wall). North wall west to east: 3-panel mirror, solid panel with recessed weight rack and equipment locker, one widened star window (the unused north door is deleted). Three.js z = -blender y."
+ },
+ "_aisles": {
+  "Lift doorway": 1.4,
+  "Striking column to west wall": 0.04,
+  "Ring to weight rack": 2.45,
+  "Ring to treadmills": 2.909,
+  "Ring to south wall": 1.5,
+  "Ring to rest bench": 2.631,
+  "Ring radiating blocks to south wall": 0.75,
+  "Treadmill 1 to treadmill 2": 1.226,
+  "Treadmill 2 to treadmill 3": 1.226,
+  "Treadmill 3 to rest bench": 1.228,
+  "Treadmills to east wall": 0.06,
+  "Treadmill 1 to north wall": 0.368,
+  "Rest bench to south wall": 2.24,
+  "Rest bench to east wall": 0.1,
+  "Weight rack to equipment locker": 0.4,
+  "Lobby replicator to lobby bench": 0.53,
+  "Stretching mats to striking column": 1.472,
+  "Stretching mats to ring": 1.757,
+  "Lobby opening (south infill to lobby north wall)": 3.4
+ },
+ "_aisle_label_points_blender": {
+  "Ring to weight rack": [
+   -2.6,
+   3.5
+  ],
+  "Ring to treadmills": [
+   1.6,
+   2.3
+  ],
+  "Ring to south wall": [
+   -2.05,
+   -3.45
+  ],
+  "Treadmill 1 to treadmill 2": [
+   3.8,
+   3.47
+  ],
+  "Treadmill 2 to treadmill 3": [
+   3.8,
+   1.4
+  ],
+  "Treadmill 3 to rest bench": [
+   3.8,
+   -0.68
+  ],
+  "Rest bench to south wall": [
+   3.8,
+   -3.05
+  ]
+ },
+ "_scale": {
+  "room_scale": 1.0,
+  "furniture": "real size",
+  "note": "Main room 13.5 x 9.5 m, west lobby 3.2 m wide, lift car 3.2 x 2.6 m. Sparring ring 5.0 m diameter (radiating floor blocks to 6.5 m), treadmills 1.74 x 0.864 m (0.15 m high), rest bench 1.65 m, stretching mats 0.9 x 1.8 m. Fencing strip 1.1 x 4.0 m."
+ },
+ "_short_clearance": [],
+ "_stand_moves": {
+  "Turbolift": "2D lift stand is in the west lobby; the 3D stand is inside the lift car south of the lobby, as in the Lounge and Berthing",
+  "Sparring Mat": "mat centre, offset 0.6 m west so the Lt and partner face each other across the centre"
+ },
+ "_unreachable": [],
+ "_unreachable_pockets": [],
+ "_turbolift": {
+  "wall": "west lobby south wall, lift car north end",
+  "door_facing": "down",
+  "door_frame_width_m": 1.831,
+  "door_frame_height_m": 2.42,
+  "opening_width_m": 1.4,
+  "doorway": [
+   [
+    -11.1,
+    5.43
+   ],
+   [
+    -9.700000000000001,
+    5.43
+   ],
+   [
+    -9.700000000000001,
+    5.23
+   ],
+   [
+    -11.1,
+    5.23
+   ]
+  ],
+  "doorway_walkable": true,
+  "doorway_note": "Crew pass through the opening when the double doors open. Door leaves are not solids.",
+  "landing_pad": [
+   [
+    -11.45,
+    7.64
+   ],
+   [
+    -9.35,
+    7.64
+   ],
+   [
+    -9.35,
+    5.69
+   ],
+   [
+    -11.45,
+    5.69
+   ]
+  ],
+  "landing_pad_walkable": true
+ },
+ "_notes": "Gym v4. Coordinates are Three.js deck coords (x, z=-blender_y), metres. Solids block walking: the striking column (floor base), the recessed north-wall weight rack and equipment locker, three treadmills, the east rest bench, the lobby bench and the lobby towel/water replicator, and the lift jambs and side partitions. The round sparring ring (top 0.044 m), its radiating floor blocks and the three stretching mats (top 0.026 m) and the gold fencing strip (top 0.003 m) are thin walkable pads, not solids. Stands keep the v1 names: Sparring Mat and Sparring partner sit 1.2 m apart at the ring centre facing each other; Punching bag is east of the striking column facing west; Weight rack and Equipment locker face north; Treadmill 1-3 are on the floor west of each machine facing east, belt top standing_surface_y 0.15; Stretching mats is on the middle mat facing north toward the mirror; Turbolift is inside the lift car facing north. Seats (rest bench, lobby bench) face south and are listed in _seats with measured seat-top heights and approach points. Clearances are exact distances to walls or solids; reachable means reachable from the lift with walls and solids inflated by 0.26 m. Gym v3 keeps all v2 stands and both south-facing seats unchanged. Treadmills are flat slabs 0.15 m high with level belts; their solid footprints now match the decks and side lights, which are narrower than the removed v2 rims. Console screens remain within those footprints. The fencing strip is centred at x=-6.50 m and runs from z=-0.20 m to z=3.80 m; it is only a floor marking and has no station. The wall beside the lift between the lobby and the main room is now 0.92 m high, matching the south wall, and remains a wall. Gym v4 is a visual polish pass. All stands, seats, solids, aisles and layout positions are identical to Gym v3. The fencing strip retains its 1.1 x 4.0 m position and is a flat matte gold floor marking 0.003 m above the floor, with thin dark lines; crew can still walk over it.",
+ "Fencing strip (walkable pad)": [
+  [
+   -7.05,
+   3.8
+  ],
+  [
+   -5.95,
+   3.8
+  ],
+  [
+   -5.95,
+   -0.2
+  ],
+  [
+   -7.05,
+   -0.2
+  ]
+ ],
+ "_solids": [
+  "Striking column",
+  "Weight rack",
+  "Equipment locker",
+  "Treadmill 1",
+  "Treadmill 2",
+  "Treadmill 3",
+  "Rest bench",
+  "Lobby bench",
+  "Lobby replicator",
+  "Turbolift west door jamb",
+  "Turbolift east door jamb",
+  "Turbolift west side partition",
+  "Turbolift east side partition"
+ ],
+ "_lighting": {
+  "preview_light_multiplier_vs_v2": 1.25,
+  "note": "Blender preview lights and ambient world illumination are 25% stronger than v2. The game sets its own lights; apply +25% there if matching previews are wanted. Floor colour is embedded in the GLB texture."
+ }
+}

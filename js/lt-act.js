@@ -73,7 +73,7 @@ export function phaserMuzzle(dir = "down") {
 // Sparring stand-in: open floor west of Mess tables (lounge). Gym deck gated behind gymRoom.
 const SPAR_SPOT_LOUNGE = { deck: "lounge", x: 0.18, y: 0.58, face: "right", guestFace: "left" };
 // Gym mat centre (gym_spots.json spar_mat_px 288,212-622,488 → mid 455,350)
-const SPAR_SPOT_GYM = { deck: "gym", x: 455 / 960, y: 350 / 640, face: "right", guestFace: "left" };
+export const SPAR_SPOT_GYM = { deck: "gym", x: 455 / 960, y: 350 / 640, face: "right", guestFace: "left" };
 export function sparSpot() { return gymRoomOn() ? SPAR_SPOT_GYM : SPAR_SPOT_LOUNGE; }
 /** @deprecated use sparSpot() — kept as live getter for checks that read .deck/.x */
 export const SPAR_SPOT = new Proxy({}, { get: (_, k) => sparSpot()[k] });
@@ -1933,7 +1933,9 @@ export function pinSparGuest(id) {
   const spot = sparSpot();
   if (n.deck !== spot.deck) { n.deck = spot.deck; }
   const ox = spot.face === "right" ? 0.07 : -0.07;
-  n.x = spot.x + ox; n.y = spot.y; n.dir = spot.guestFace || "left";
+  // 3D Gym: the partner stands on the file's Sparring partner spot.
+  if (spot.guestX != null) { n.x = spot.guestX; n.y = spot.guestY; }
+  else { n.x = spot.x + ox; n.y = spot.y; } n.dir = spot.guestFace || "left";
   n.mode = "idle"; n.path = null; n.next = null; n.action = null;
   n.hidden = false;
   // spar pose override consumed by renderer
