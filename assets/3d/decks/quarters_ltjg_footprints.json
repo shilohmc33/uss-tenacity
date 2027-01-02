@@ -1,0 +1,800 @@
+{
+ "Your Rack bed (west alcove)": [
+  [
+   -3.66,
+   -1.62
+  ],
+  [
+   -2.56,
+   -1.62
+  ],
+  [
+   -2.56,
+   -3.67
+  ],
+  [
+   -3.66,
+   -3.67
+  ]
+ ],
+ "Bunkmate bed (east alcove)": [
+  [
+   2.56,
+   -1.62
+  ],
+  [
+   3.66,
+   -1.62
+  ],
+  [
+   3.66,
+   -3.67
+  ],
+  [
+   2.56,
+   -3.67
+  ]
+ ],
+ "West alcove locker": [
+  [
+   -2.46,
+   -2.97
+  ],
+  [
+   -1.84,
+   -2.97
+  ],
+  [
+   -1.84,
+   -3.68
+  ],
+  [
+   -2.46,
+   -3.68
+  ]
+ ],
+ "East alcove locker": [
+  [
+   1.84,
+   -2.97
+  ],
+  [
+   2.46,
+   -2.97
+  ],
+  [
+   2.46,
+   -3.68
+  ],
+  [
+   1.84,
+   -3.68
+  ]
+ ],
+ "West alcove partition": [
+  [
+   -1.75,
+   -1.6
+  ],
+  [
+   -1.63,
+   -1.6
+  ],
+  [
+   -1.63,
+   -3.75
+  ],
+  [
+   -1.75,
+   -3.75
+  ]
+ ],
+ "East alcove partition": [
+  [
+   1.63,
+   -1.6
+  ],
+  [
+   1.75,
+   -1.6
+  ],
+  [
+   1.75,
+   -3.75
+  ],
+  [
+   1.63,
+   -3.75
+  ]
+ ],
+ "Washroom (closed)": [
+  [
+   -3.75,
+   3.75
+  ],
+  [
+   -2.25,
+   3.75
+  ],
+  [
+   -2.25,
+   2.05
+  ],
+  [
+   -3.75,
+   2.05
+  ]
+ ],
+ "East sideboard": [
+  [
+   3.25,
+   3.47
+  ],
+  [
+   3.75,
+   3.47
+  ],
+  [
+   3.75,
+   2.13
+  ],
+  [
+   3.25,
+   2.13
+  ]
+ ],
+ "Desk": [
+  [
+   -3.735,
+   0.9
+  ],
+  [
+   -3.155,
+   0.9
+  ],
+  [
+   -3.155,
+   0.0
+  ],
+  [
+   -3.735,
+   0.0
+  ]
+ ],
+ "Desk chair": [
+  [
+   -3.03,
+   0.2
+  ],
+  [
+   -3.03,
+   0.7
+  ],
+  [
+   -2.52,
+   0.7
+  ],
+  [
+   -2.52,
+   0.2
+  ]
+ ],
+ "Bunkmate desk": [
+  [
+   3.155,
+   0.9
+  ],
+  [
+   3.735,
+   0.9
+  ],
+  [
+   3.735,
+   0.0
+  ],
+  [
+   3.155,
+   0.0
+  ]
+ ],
+ "Bunkmate desk chair": [
+  [
+   3.03,
+   0.7
+  ],
+  [
+   3.03,
+   0.2
+  ],
+  [
+   2.52,
+   0.2
+  ],
+  [
+   2.52,
+   0.7
+  ]
+ ],
+ "Guest Chair": [
+  [
+   0.4,
+   2.3
+  ],
+  [
+   -0.34,
+   2.3
+  ],
+  [
+   -0.34,
+   2.93
+  ],
+  [
+   0.4,
+   2.93
+  ]
+ ],
+ "Loveseat": [
+  [
+   -0.72,
+   0.237
+  ],
+  [
+   0.78,
+   0.237
+  ],
+  [
+   0.78,
+   -0.637
+  ],
+  [
+   -0.72,
+   -0.637
+  ]
+ ],
+ "Coffee table": [
+  [
+   0.61,
+   1.5
+  ],
+  [
+   0.599,
+   1.434
+  ],
+  [
+   0.566,
+   1.37
+  ],
+  [
+   0.512,
+   1.311
+  ],
+  [
+   0.44,
+   1.26
+  ],
+  [
+   0.352,
+   1.217
+  ],
+  [
+   0.252,
+   1.186
+  ],
+  [
+   0.143,
+   1.167
+  ],
+  [
+   0.03,
+   1.16
+  ],
+  [
+   -0.083,
+   1.167
+  ],
+  [
+   -0.192,
+   1.186
+  ],
+  [
+   -0.292,
+   1.217
+  ],
+  [
+   -0.38,
+   1.26
+  ],
+  [
+   -0.452,
+   1.311
+  ],
+  [
+   -0.506,
+   1.37
+  ],
+  [
+   -0.539,
+   1.434
+  ],
+  [
+   -0.55,
+   1.5
+  ],
+  [
+   -0.539,
+   1.566
+  ],
+  [
+   -0.506,
+   1.63
+  ],
+  [
+   -0.452,
+   1.689
+  ],
+  [
+   -0.38,
+   1.74
+  ],
+  [
+   -0.292,
+   1.783
+  ],
+  [
+   -0.192,
+   1.814
+  ],
+  [
+   -0.083,
+   1.833
+  ],
+  [
+   0.03,
+   1.84
+  ],
+  [
+   0.143,
+   1.833
+  ],
+  [
+   0.252,
+   1.814
+  ],
+  [
+   0.352,
+   1.783
+  ],
+  [
+   0.44,
+   1.74
+  ],
+  [
+   0.512,
+   1.689
+  ],
+  [
+   0.566,
+   1.63
+  ],
+  [
+   0.599,
+   1.566
+  ]
+ ],
+ "Turbolift west door jamb": [
+  [
+   -0.92,
+   -3.75
+  ],
+  [
+   -0.7,
+   -3.75
+  ],
+  [
+   -0.7,
+   -4.05
+  ],
+  [
+   -0.92,
+   -4.05
+  ]
+ ],
+ "Turbolift east door jamb": [
+  [
+   0.7,
+   -3.75
+  ],
+  [
+   0.92,
+   -3.75
+  ],
+  [
+   0.92,
+   -4.05
+  ],
+  [
+   0.7,
+   -4.05
+  ]
+ ],
+ "West sleeping alcove platform (walkable pad)": [
+  [
+   -3.75,
+   -1.5
+  ],
+  [
+   -1.75,
+   -1.5
+  ],
+  [
+   -1.75,
+   -3.75
+  ],
+  [
+   -3.75,
+   -3.75
+  ]
+ ],
+ "East sleeping alcove platform (walkable pad)": [
+  [
+   1.75,
+   -1.5
+  ],
+  [
+   3.75,
+   -1.5
+  ],
+  [
+   3.75,
+   -3.75
+  ],
+  [
+   1.75,
+   -3.75
+  ]
+ ],
+ "Wall inner outline": [
+  [
+   -1.45,
+   -6.25
+  ],
+  [
+   1.45,
+   -6.25
+  ],
+  [
+   1.45,
+   -3.75
+  ],
+  [
+   3.75,
+   -3.75
+  ],
+  [
+   3.75,
+   3.75
+  ],
+  [
+   -3.75,
+   3.75
+  ],
+  [
+   -3.75,
+   -3.75
+  ],
+  [
+   -1.45,
+   -3.75
+  ]
+ ],
+ "Wall outer outline": [
+  [
+   -1.75,
+   -6.55
+  ],
+  [
+   1.75,
+   -6.55
+  ],
+  [
+   1.75,
+   -4.05
+  ],
+  [
+   4.05,
+   -4.05
+  ],
+  [
+   4.05,
+   4.05
+  ],
+  [
+   -4.05,
+   4.05
+  ],
+  [
+   -4.05,
+   -4.05
+  ],
+  [
+   -1.75,
+   -4.05
+  ]
+ ],
+ "_walkable": {
+  "Quarters floor inside inner wall faces; lift doorway open; alcove platform is a walkable pad": [
+   [
+    -1.45,
+    -6.25
+   ],
+   [
+    1.45,
+    -6.25
+   ],
+   [
+    1.45,
+    -3.75
+   ],
+   [
+    3.75,
+    -3.75
+   ],
+   [
+    3.75,
+    3.75
+   ],
+   [
+    -3.75,
+    3.75
+   ],
+   [
+    -3.75,
+    -3.75
+   ],
+   [
+    -1.45,
+    -3.75
+   ]
+  ]
+ },
+ "_grid": {
+  "x_min": -4.35,
+  "x_max": 4.35,
+  "y_min": -4.35,
+  "y_max": 6.85,
+  "res": 0.02,
+  "covers": "whole room incl. west end, south wall and lift car"
+ },
+ "_floor_heights": {
+  "main floor": 0.0,
+  "alcove platform top": 0.12,
+  "sofa seat top": 0.45,
+  "chair seat top": 0.47,
+  "desk top": 0.76
+ },
+ "_stands": {
+  "Your Rack": {
+   "x": -3.25,
+   "z": -0.8,
+   "floor_y": 0.0,
+   "facing": "north",
+   "facing_vec": [
+    0.0,
+    -1.0
+   ],
+   "yaw_deg": 180,
+   "pose": "stand",
+   "clearance_m": 0.49,
+   "reachable": true,
+   "note": "South of the sleeping alcove, facing north toward the rack.",
+   "marker": {
+    "x": -3.11,
+    "z": -2.6,
+    "floor_y": 0.12,
+    "note": "beside the bed on the alcove platform"
+   }
+  },
+  "Desk": {
+   "x": -2.613,
+   "z": -0.495,
+   "floor_y": 0.0,
+   "facing": "west",
+   "facing_vec": [
+    -1.0,
+    -0.0
+   ],
+   "yaw_deg": 270,
+   "pose": "sit",
+   "clearance_m": 0.7,
+   "reachable": true,
+   "note": "Approach in front of the desk chair; faces the same way as the seated crew member, toward the desk and its terminal. Also listed in _seats."
+  },
+  "Guest Chair": {
+   "x": 0.975,
+   "z": 2.433,
+   "floor_y": 0.0,
+   "facing": "north",
+   "facing_vec": [
+    0.0,
+    -1.0
+   ],
+   "yaw_deg": 180,
+   "pose": "stand",
+   "clearance_m": 0.58,
+   "reachable": true,
+   "note": "Approach in front of the guest chair, facing the same way as the seat, toward the sofa and coffee table."
+  },
+  "Turbolift": {
+   "x": 0.0,
+   "z": -5.0,
+   "floor_y": 0.0,
+   "facing": "south",
+   "facing_vec": [
+    0.0,
+    1.0
+   ],
+   "yaw_deg": 0,
+   "pose": "stand",
+   "clearance_m": 1.18,
+   "reachable": true,
+   "note": "Inside the lift car behind the north-wall lift door, facing south into the room on arrival."
+  }
+ },
+ "_seats": {
+  "Desk": {
+   "x": -2.78,
+   "z": 0.45,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "west",
+   "facing_vec": [
+    -1.0,
+    -0.0
+   ],
+   "yaw_deg": 270,
+   "approach": {
+    "x": -2.613,
+    "z": -0.495,
+    "clearance_m": 0.7,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Lt desk chair at the west desk, facing west toward its terminal and the west wall."
+  },
+  "Bunkmate desk": {
+   "x": 2.78,
+   "z": 0.45,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "east",
+   "facing_vec": [
+    1.0,
+    0.0
+   ],
+   "yaw_deg": 90,
+   "approach": {
+    "x": 2.613,
+    "z": -0.495,
+    "clearance_m": 0.7,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Bunkmate desk chair at the east desk, facing east toward its terminal and the east wall."
+  },
+  "Guest Chair": {
+   "x": 0.03,
+   "z": 2.6,
+   "floor_y": 0.0,
+   "seat_y": 0.47,
+   "facing": "north",
+   "facing_vec": [
+    0.0,
+    -1.0
+   ],
+   "yaw_deg": 180,
+   "approach": {
+    "x": 0.975,
+    "z": 2.433,
+    "clearance_m": 0.58,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Guest chair facing the sofa across the coffee table. Seat yaw 180 deg (0 = south, CCW from above)."
+  },
+  "Sofa": {
+   "x": 0.03,
+   "z": -0.2,
+   "floor_y": 0.0,
+   "seat_y": 0.45,
+   "facing": "south",
+   "facing_vec": [
+    0,
+    1
+   ],
+   "yaw_deg": 0,
+   "approach": {
+    "x": 0.03,
+    "z": 0.637,
+    "clearance_m": 0.403,
+    "reachable": true,
+    "reachable_inflated_0_26m": true
+   },
+   "note": "Sofa / loveseat, faces south toward the coffee table and the chairs across it; approach in front of the seat, between sofa and table."
+  }
+ },
+ "_seat_facing_note": "Quarters v6: seats have non-south facings. The Engineer must orient each seated crew member by that seat's yaw_deg (0 = south, degrees counter-clockwise as seen from above; 90 = east, 180 = north, 270 = west). facing is the compass word and facing_vec is the Three.js direction [x, z] with z = -blender y. Approach points are in front of each seat, on the side the seat faces (offset to the side only where the front is blocked by the table).",
+ "_solids": [
+  "Your Rack bed (west alcove)",
+  "Bunkmate bed (east alcove)",
+  "West alcove locker",
+  "East alcove locker",
+  "West alcove partition",
+  "East alcove partition",
+  "Washroom (closed)",
+  "East sideboard",
+  "Desk",
+  "Desk chair",
+  "Bunkmate desk",
+  "Bunkmate desk chair",
+  "Guest Chair",
+  "Loveseat",
+  "Coffee table",
+  "Turbolift west door jamb",
+  "Turbolift east door jamb"
+ ],
+ "_mapping": {
+  "note": "Metres, Blender layout; Three.js z = -blender y. Room 7.5 x 7.5 m inner faces."
+ },
+ "_room_size_m": [
+  7.5,
+  7.5
+ ],
+ "_tier": "ltjg",
+ "_short_clearance": {},
+ "_unreachable": [],
+ "_unreachable_pockets": {
+  "no_inflation_m2": 0.0,
+  "inflated_0_26_m2": 0.0
+ },
+ "_aisles": {
+  "Route from the lift to the south half, past the loveseat and the east alcove partition (narrowest route aisle)": 1.28,
+  "West side, past the loveseat and the west alcove partition": 1.33,
+  "Lift doorway": 1.4
+ },
+ "_aisle_label_points_blender": {
+  "Route from the lift to the south half, past the loveseat and the east alcove partition (narrowest route aisle)": [
+   1.25,
+   1.15
+  ],
+  "West side, past the loveseat and the west alcove partition": [
+   -1.25,
+   1.15
+  ]
+ },
+ "_narrowest_route_aisle_m": 1.28,
+ "_non_route_gaps_under_1_2m": {
+  "Guest chair to coffee table 0.46": "inside the conversation group, between seat and table",
+  "Guest chair to south wall 0.82": "behind the guest chair, not a route (0.47 in v4, 0.97 in v5)",
+  "Desk chair to west wall 0.72 / bunkmate desk chair to east wall 0.72": "desk and chair against the side wall; approach is on the room side",
+  "Loveseat to coffee table 0.92": "inside the conversation group",
+  "Washroom to west desk 1.15": "beside the desk along the west wall; the route past it runs on the room side",
+  "Alcove partitions to lift jambs 0.71, lockers to jambs 0.92, beds to partitions 0.81": "unchanged alcove geometry, not routes"
+ },
+ "_route_check": {
+  "widest_path_width_from_lift_m": {
+   "stand Your Rack": 0.98,
+   "stand Desk": 1.32,
+   "stand Guest Chair": 1.16,
+   "stand Turbolift": 2.36,
+   "approach Desk": 1.32,
+   "approach Bunkmate desk": 1.28,
+   "approach Guest Chair": 1.16,
+   "approach Sofa": 0.81
+  },
+  "pockets_inflated_0_26": [],
+  "regions_only_reached_through_gaps_under_1_2": [],
+  "note": "Widths under 1.2 m in the widest-path list are the short final approach into a stand or seat approach, not a route aisle, except where _narrowest_route_aisle_m says otherwise."
+ },
+ "_layout_v6": "v4 layout with the sofa replaced by a 1.5 m loveseat, and the loveseat, coffee table, guest chair and rug moved 0.35 m north of their v4 positions (0.15 m south of v5). The guest chair is 0.82 m from the south wall.",
+ "_notes": "Quarters ltjg v6, natural furniture facing (Shiloh: chairs face the sofa and table, desk chairs face their desks, even if crew sit side-on or with their backs to the camera). v4 layout with the sofa replaced by a 1.5 m loveseat, and the loveseat, coffee table, guest chair and rug moved 0.35 m north of their v4 positions (0.15 m south of v5). The guest chair is 0.82 m from the south wall. Quarters v6: seats have non-south facings. The Engineer must orient each seated crew member by that seat's yaw_deg (0 = south, degrees counter-clockwise as seen from above; 90 = east, 180 = north, 270 = west). facing is the compass word and facing_vec is the Three.js direction [x, z] with z = -blender y. Approach points are in front of each seat, on the side the seat faces (offset to the side only where the front is blocked by the table). No floor action boxes."
+}

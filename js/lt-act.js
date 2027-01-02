@@ -9,7 +9,7 @@ import { inviteChance, inviteWord } from "./holodeck.js";
 import { needsOf } from "./needs.js";
 import { addEntry } from "./plog.js";
 import { SLOTMAP } from "./roster.js";
-import { beginSpeaker, endApproach, speakerPresence, speakerNpc } from "./crew-talk.js";
+import { beginSpeaker, endApproach, clearApproachToast, speakerPresence, speakerNpc } from "./crew-talk.js";
 import { holdAtSeat, clearLtActHold, seatWalkArrived, npcOf, seatedOn, ambient } from "./npc-ambient.js";
 import { NODEMAP, DECKS, CREW_SPAR_SHEETS, CREW_SPAR_XSHIFT, CHAR_FRAMES, LT2_DIRS, LT2_CELL, LT2_STAND_H, OWN_SHEETS, PHASER_SHEET, CHAR_SHEETS } from "./data.js";
 import { IMG } from "./assets.js";
@@ -643,7 +643,19 @@ function finishCards() {
   return { done: true, gain };
 }
 
+// The "coming over…" dialog is drawn once when an approach starts; nothing redrew it when the
+// approach ended (spar partner arrives, timeout to COMM, guest seated), so it stayed on WAIT.
+export const sessionUI = { refresh: null }; // set by ui/lt-act.js
 export function tickLtSession(dt) {
+  const before = A().session, wasApproach = !!(before && before.phase === "approach");
+  tickLtSessionInner(dt);
+  const after = A().session;
+  if (wasApproach && (!after || after !== before || after.phase !== "approach")) {
+    clearApproachToast(before.guest || before.who);
+    if (sessionUI.refresh) sessionUI.refresh();
+  }
+}
+function tickLtSessionInner(dt) {
   const s = A().session; if (!s) return;
   if (s.kind === "phaser" && s.phase === "range") { tickPhaserRange(dt); return; }
   if (!isPresent() || idlePaused() || badClock()) return;

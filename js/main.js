@@ -89,7 +89,7 @@ function ensureDeck3D() {
   }
   return null;
 }
-function useDeck3D() { return deck3dWanted() && !_d3dFail && (G.lt.deck === "engineering" || G.lt.deck === "bridge" || G.lt.deck === "medical" || G.lt.deck === "berthing" || G.lt.deck === "lounge" || G.lt.deck === "gym") && !G.lt.lift; }
+function useDeck3D() { return deck3dWanted() && !_d3dFail && (G.lt.deck === "engineering" || G.lt.deck === "bridge" || G.lt.deck === "medical" || G.lt.deck === "berthing" || G.lt.deck === "lounge" || G.lt.deck === "gym" || G.lt.deck === "quarters") && !G.lt.lift; }
 function deck3dActive() { return !!(document.body.classList.contains("deck3d-on") && _d3d && _d3d.deck3dReady()); }
 function paintDeck(rt, dt) {
   if (deck3dCv && useDeck3D()) {
@@ -208,6 +208,13 @@ function bindDeckInput(cv) {
 }
 bindDeckInput(deckCv);
 bindDeckInput(deck3dCv);
+// Deck taps (2D and 3D) act on pointerup. A tap can open a panel right under the finger
+// (lift list, decor, station dialogs); cancel the browser's compatibility mouse events and click
+// that follow this touch, or they land on whatever panel button is now there.
+// Panel touches are untouched, so panels still scroll and the scroll guard still applies.
+document.addEventListener("touchend", e => {
+  if ((e.target === deckCv || e.target === deck3dCv) && e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
 function tapDeck(sx, sy) {
   if (G.lt.lift) return;
   let fx, fy, h = null;
@@ -215,7 +222,7 @@ function tapDeck(sx, sy) {
     const res = _d3d.pickDeck3D(sx, sy);
     if (!res) return;
     fx = res.fx; fy = res.fy;
-    h = res.hit || ((G.lt.deck === "medical" || G.lt.deck === "berthing" || G.lt.deck === "lounge" || G.lt.deck === "gym") ? null : hitTest(fx, fy));
+    h = res.hit || ((G.lt.deck === "medical" || G.lt.deck === "berthing" || G.lt.deck === "lounge" || G.lt.deck === "gym" || G.lt.deck === "quarters") ? null : hitTest(fx, fy));
     if (!h) { if (fx >= 0 && fy >= 0 && fx <= 1 && fy <= 1) { sendTo(fx, fy, { kind: "walk" }); _d3d.spawnTapRipple3D(fx, fy); } return; }
   } else {
     [fx, fy] = screenToDeck(sx, sy);

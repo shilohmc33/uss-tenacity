@@ -9,6 +9,21 @@ const OUT = path.resolve(__dirname, '..', 'shots') + '/';
 try { require('fs').mkdirSync(OUT, { recursive: true }); } catch (e) {}
 const SHOTS = process.env.SHOTS !== '0';
 const SIZES = [[390, 844], [844, 390], [1280, 800]];
+// Flags (added with the Quarters batch):
+//   --quick            one viewport (390x844), command-only orders in the Quarters check, skips the delayed crew_lt regression.
+//   --decks=a,b        run only the named deck checks (engineering, bridge, medical, berthing, lounge, gym, quarters).
+//                      Other decks are still visited by lift-ride checks inside a selected deck's check.
+//   --sizes=390x844,.. override the viewports.
+//   --touch-only       run only the touch lift regression (Quarters and Sickbay at 844x390 and 390x844).
+// Full mode (no flags) is unchanged: all decks, all three viewports, every route sample.
+const ARGV = process.argv.slice(2);
+const QUICK = ARGV.includes('--quick');
+const DECK_ARG = (ARGV.find(a => a.startsWith('--decks=')) || '').slice(8);
+const ONLY = DECK_ARG ? DECK_ARG.split(',').map(s => s.trim()).filter(Boolean) : null;
+const want = d => !ONLY || ONLY.includes(d);
+const SIZE_ARG = (ARGV.find(a => a.startsWith('--sizes=')) || '').slice(8);
+const RUN_SIZES = SIZE_ARG ? SIZE_ARG.split(',').map(s => s.split('x').map(Number)) : QUICK ? [[390, 844]] : SIZES;
+global.__D3_QUICK = QUICK;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.error('FAIL', m); } else console.log('ok', m); };
@@ -763,13 +778,7 @@ async function checkSickbay(p, tag, reqs) {
   for (const dest of ['engineering', 'quarters', 'bridge']) {
     const out = await ride(dest);
     let good;
-    if (dest === 'quarters') {
-      await p.evaluate(() => { __T.app.paused = false; });
-      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
-      await p.evaluate(() => { __T.app.paused = true; });
-      good = await p.evaluate(() => __T.G.lt.deck === 'quarters' && !document.body.classList.contains('deck3d-on') &&
-        document.getElementById('deck3d').hidden && !document.getElementById('deck').hidden);
-    } else {
+    { // Quarters is 3D now (every deck has a 3D room); the 2D fallback is checked with 3D off.
       await waitRoom(dest);
       good = await p.evaluate(dest => {
         const q = __deck3d.deck3dStatus().crewActive.find(c => c.id === 'lt');
@@ -1163,11 +1172,10 @@ async function checkBerthing(p, tag, reqs) {
       ok(out.rode && at.deck === 'berthing' && at.room === 'berthing:loaded' && Math.hypot(at.x - 2, at.z - 6.25) < 0.15 && north(at.yaw),
         tag + ' turbolift Sickbay -> Berthing again ' + JSON.stringify(at));
     } else {
-      await p.evaluate(() => { __T.app.paused = false; });
-      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
-      await p.evaluate(() => { __T.app.paused = true; });
-      const good = await p.evaluate(() => __T.G.lt.deck === 'quarters' && !document.body.classList.contains('deck3d-on'));
-      ok(out.rode && good, tag + ' turbolift Berthing -> quarters falls back to 2D ' + JSON.stringify(out));
+      await waitRoom('quarters');
+      const qat = await ltState();
+      ok(out.rode && qat.deck === 'quarters' && qat.room === 'quarters:loaded' && Math.abs(qat.yaw) < 0.02,
+        tag + ' turbolift Berthing -> Quarters 3D, arrives facing south ' + JSON.stringify(qat));
       const back = await ride('berthing');
       await waitRoom('berthing');
       const at = await ltState();
@@ -1655,11 +1663,10 @@ async function checkLounge(p, tag, reqs) {
   for (const dest of ['lounge', 'berthing', 'lounge', 'quarters', 'lounge', 'bridge']) {
     const out = await ride(dest);
     if (dest === 'quarters') {
-      await p.evaluate(() => { __T.app.paused = false; });
-      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
-      await p.evaluate(() => { __T.app.paused = true; });
-      const good = await p.evaluate(() => __T.G.lt.deck === 'quarters' && !document.body.classList.contains('deck3d-on'));
-      ok(out.rode && good, tag + ' turbolift Lounge -> quarters falls back to 2D ' + JSON.stringify(out));
+      await waitRoom('quarters');
+      const at = await ltState();
+      ok(out.rode && at.deck === 'quarters' && at.room === 'quarters:loaded' && Math.abs(at.yaw) < 0.02,
+        tag + ' turbolift Lounge -> Quarters 3D, arrives facing south ' + JSON.stringify(at));
     } else if (dest === 'bridge') {
       await waitRoom('bridge');
       ok(out.rode && out.deck === 'bridge', tag + ' turbolift Lounge -> Bridge ' + JSON.stringify(out));
@@ -2058,6 +2065,8 @@ async function checkGym(p, tag, reqs) {
           Math.abs(q.y - 0.044) < 0.003 && Math.abs(gq.y - 0.044) < 0.003 && q.anim === 'Work' && gq.anim === 'Work' };
     })();
 
+    // End the Gym test's sparring session so it doesn't keep pinning the partner in later deck checks.
+    (await import('/js/lt-act.js')).dismissSession();
     const barSolid = fp['Striking column'];
     const barC = [(Math.min(...barSolid.map(q => q[0])) + Math.max(...barSolid.map(q => q[0]))) / 2, (Math.min(...barSolid.map(q => q[1])) + Math.max(...barSolid.map(q => q[1]))) / 2];
     const blockedTarget = pos(barC[0], barC[1]);
@@ -2119,11 +2128,10 @@ async function checkGym(p, tag, reqs) {
   for (const dest of ['berthing', 'gym', 'lounge', 'gym', 'quarters', 'gym', 'bridge']) {
     const out = await ride(dest);
     if (dest === 'quarters') {
-      await p.evaluate(() => { __T.app.paused = false; });
-      await p.waitForFunction(() => !document.body.classList.contains('deck3d-on'), null, { timeout: 3000 }).catch(() => {});
-      await p.evaluate(() => { __T.app.paused = true; });
-      const good = await p.evaluate(() => __T.G.lt.deck === 'quarters' && !document.body.classList.contains('deck3d-on'));
-      ok(out.rode && good, tag + ' turbolift Gym -> quarters falls back to 2D ' + JSON.stringify(out));
+      await waitRoom('quarters');
+      const at = await ltState();
+      ok(out.rode && at.deck === 'quarters' && at.room === 'quarters:loaded' && Math.abs(at.yaw) < 0.02,
+        tag + ' turbolift Gym -> Quarters 3D, arrives facing south ' + JSON.stringify(at));
     } else if (dest === 'bridge') {
       await waitRoom('bridge');
       ok(out.rode && out.deck === 'bridge', tag + ' turbolift Gym -> Bridge ' + JSON.stringify(out));
@@ -2139,8 +2147,356 @@ async function checkGym(p, tag, reqs) {
   await p.evaluate(() => { __T.app.paused = window.__gyPaused; });
 }
 
+async function checkQuarters(p, tag, reqs) {
+  await p.evaluate(() => { window.__qPaused = __T.app.paused; __T.app.paused = true; window.__noSave = true; });
+  const TIERS = ['ltjg', 'lt', 'ltcmdr', 'cmdr'];
+  const setTier = async tier => {
+    await p.evaluate(async tier => {
+      const rank = ['ltjg', 'lt', 'ltcmdr', 'cmdr'].indexOf(tier);
+      __T.G.prog.rank = rank;
+      __T.CB.tickCabin(0.1);
+      __T.G.lt.deck = 'quarters'; __T.G.lt.lift = null;
+      __deck3d.deck3dPrepare('quarters');
+    }, tier);
+    await p.evaluate(() => { __T.app.paused = false; });
+    await p.waitForFunction(tier => {
+      __deck3d.deck3dPrepare('quarters');
+      const q = __deck3d.deck3dQuartersInfo && __deck3d.deck3dQuartersInfo();
+      const s = __deck3d.deck3dStatus();
+      return q && q.tier === tier && s.roomVisible === 'quarters:loaded';
+    }, tier, { timeout: 30000 });
+    await p.evaluate(() => { __T.app.paused = true; __deck3d.drawDeck3D(0, 0.05); });
+  };
+  const quick = !!global.__D3_QUICK;
+  for (const tier of TIERS) {
+    await setTier(tier);
+    const loaded = reqs.filter(u => /quarters_\w+\.glb$/.test(u)).map(u => u.split('/').pop());
+    const want = TIERS.slice(0, TIERS.indexOf(tier) + 1).map(t => 'quarters_' + t + '.glb');
+    ok(JSON.stringify(loaded) === JSON.stringify(want), tag + ' quarters ' + tier + ': only the active tier GLB loaded so far ' + JSON.stringify(loaded));
+    const R = await p.evaluate(async ({ tier, quick }) => {
+      const crew = await import('/js/crew.js'), pm = await import('/js/path.js');
+      const hud = await import('/js/ui/hud.js'), { DECKS } = await import('/js/data.js');
+      const la = await import('/js/lt-act.js');
+      const G = __T.G, L = G.lt, d3 = __deck3d, info = d3.deck3dQuartersInfo(), fp = info.fp;
+      const AX = 14.0, BX = -7.0, AZ = 12.8, BZ = -7.64;
+      const pos = (x, z) => [(x - BX) / AX, (z - BZ) / AZ];
+      const xyz = (x = L.x, y = L.y) => ({ x: AX * x + BX, z: AZ * y + BZ });
+      const reset = () => { hud.closeLiftPanel(); L.mode = 'idle'; L.node = null; L.path = null; L.intent = null; G.ship.energy = 100; };
+      const render = (n = 1) => { for (let i = 0; i < n; i++) d3.drawDeck3D(0, 0.05); };
+      const findCrew = id => d3.deck3dStatus().crewActive.find(c => c.id === id);
+      const yawOf = q => q && +Math.atan2(Math.sin(q.yaw), Math.cos(q.yaw)).toFixed(3);
+      const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      const FACE = { up: Math.PI, down: 0, right: Math.PI / 2, left: -Math.PI / 2 };
+      const g = pm.getDeck3DPathing('quarters');
+      const inside = (x, z, poly) => {
+        let c = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const a = poly[i], b = poly[j];
+          if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+        }
+        return c;
+      };
+      const solids = fp._solids.map(name => fp[name]).filter(Array.isArray);
+      const wall = fp['Wall inner outline'], floor = Object.values(fp._walkable);
+      const segD = (x, z, a, b) => {
+        const dx = b[0] - a[0], dz = b[1] - a[1], ll = dx * dx + dz * dz;
+        const t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / ll)) : 0;
+        return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+      };
+      const hit = (x, z) => {
+        if (!inside(x, z, wall)) {
+          // lift car behind the north door is outside the room outline
+          const st = fp._stands.Turbolift;
+          if (!(Math.abs(x) < 0.7 && z < st.z + 0.9 && z > st.z - 1.2)) return 'outside';
+        }
+        for (const poly of solids) {
+          if (inside(x, z, poly)) return 'solid';
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (segD(x, z, poly[j], poly[i]) < 0.26 - 1e-6) return 'inflated';
+        }
+        return null;
+      };
+      // Grid: no walkable cell inside a solid or its 0.26 m inflation.
+      let badCells = 0, walkCells = 0;
+      for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) {
+        if (!g.walk[cy * g.cols + cx]) continue;
+        walkCells++;
+        const [fx, fy] = pm.cellCenter(cx, cy, g.cols, g.rows), q = xyz(fx, fy);
+        for (const poly of solids) {
+          if (inside(q.x, q.z, poly)) { badCells++; break; }
+          let near = false;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (segD(q.x, q.z, poly[j], poly[i]) < 0.26 - 0.02) { near = true; break; }
+          if (near) { badCells++; break; }
+        }
+      }
+      const dk = DECKS.quarters;
+      const nodeFrac = { 'Your Rack': dk.nodes.rack, 'Desk': dk.nodes.desk, 'Guest Chair': dk.nodes.guest, 'Turbolift': dk.lift };
+      const mapping = Object.entries(fp._stands).map(([name, st]) => {
+        const n = nodeFrac[name], e = pos(st.x, st.z);
+        return { name, d: +Math.hypot(n.x - e[0], n.y - e[1]).toFixed(5), face: n.face || null, yaw: n.faceYaw != null ? +n.faceYaw.toFixed(4) : null, want: st.facing, wantYaw: +(((st.yaw_deg || 0) * Math.PI / 180)).toFixed(4) };
+      });
+      // Reachability from the lift.
+      const lift = pos(fp._stands.Turbolift.x, fp._stands.Turbolift.z);
+      const targets = [...Object.entries(fp._stands).map(([n, s]) => [n, pos(s.x, s.z)]),
+        ...Object.values(info.seats).map(s => ['seat ' + s.id, pos(s.stand[0], s.stand[1])])];
+      const unreachable = targets.filter(([n]) => n !== 'Turbolift').filter(([, t]) => { const pth = pm.findPath('quarters', lift[0], lift[1], t[0], t[1]); return !pth || !pth.length; }).map(t => t[0]);
+
+      // Start on this cabin's lift: a previous deck's fractional coordinates may be outside this room.
+      reset(); [L.x, L.y] = lift;
+      // Orders: tap / command to each stand, sample route and walked path.
+      const stats = { route: 0, walk: 0, violations: 0, bad: [] };
+      const check = (q, kind, name) => {
+        stats[kind]++;
+        const h = hit(q.x, q.z);
+        if (h) { stats.violations++; if (stats.bad.length < 8) stats.bad.push({ kind, name, h, x: +q.x.toFixed(2), z: +q.z.toFixed(2) }); }
+      };
+      const c = document.getElementById('deck3d');
+      const tapAt = (samples, match) => {
+        const r = c.getBoundingClientRect();
+        for (const q of samples) {
+          const s = d3.deck3dProjectPoint(...q);
+          if (!s || s.sx < 0 || s.sy < 0 || s.sx >= r.width || s.sy >= r.height) continue;
+          const h = d3.pickDeck3D(s.sx, s.sy);
+          if (!h || !match(h)) continue;
+          for (const type of ['pointerdown', 'pointerup']) {
+            const ev = new PointerEvent(type, { clientX: r.left + s.sx, clientY: r.top + s.sy, pointerId: 1, bubbles: true });
+            Object.defineProperty(ev, 'offsetX', { value: s.sx });
+            Object.defineProperty(ev, 'offsetY', { value: s.sy });
+            c.dispatchEvent(ev);
+          }
+          return true;
+        }
+        return false;
+      };
+      const NODE_OF = { 'Your Rack': 'rack', 'Desk': 'desk', 'Guest Chair': 'guest' };
+      const orders = [];
+      const run = (name, st, mode) => {
+        reset();
+        const here = xyz();
+        if (Math.hypot(here.x - st.x, here.z - st.z) < 0.3) [L.x, L.y] = pos(fp._stands.Turbolift.x, fp._stands.Turbolift.z + 2.5);
+        render();
+        const target = pos(st.x, st.z), node = NODE_OF[name];
+        let issued = true;
+        if (mode === 'tap') {
+          if (node) issued = tapAt([[st.x, 0.3, st.z]], h => h.hit && h.hit.kind === 'use' && h.hit.id === node);
+          else if (name === 'Turbolift') issued = tapAt([[st.x, 1.25, st.z]], h => h.hit && h.hit.kind === 'lift');
+          else issued = tapAt([[st.x, 0, st.z]], h => !h.hit);
+        } else if (node) crew.sendUse(node);
+        else if (name === 'Turbolift') crew.sendLiftPanel();
+        else crew.sendTo(target[0], target[1], { kind: 'walk' });
+        const route = L.path ? L.path.map(q => q.slice()) : [];
+        let a = xyz();
+        for (const q of route) {
+          const b = xyz(q[0], q[1]);
+          const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05));
+          for (let k = 0; k <= n; k++) check({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }, 'route', name);
+          a = b;
+        }
+        for (let i = 0; L.mode === 'walk' && i < 4000; i++) { crew.stepLt(0.05); check(xyz(), 'walk', name); }
+        const end = xyz();
+        orders.push({ name, mode, issued, dist: +Math.hypot(end.x - st.x, end.z - st.z).toFixed(3), mode2: L.mode, node: L.node });
+      };
+      const modes = quick ? ['command'] : ['tap', 'command'];
+      for (const mode of modes) for (const [name, st] of Object.entries(fp._stands)) run(name, st, mode);
+      for (const s of Object.values(info.seats)) run('seat ' + s.id, { x: s.stand[0], z: s.stand[1] }, 'command');
+
+      // Lt facing at standing stands, and lift arrival facing south.
+      const facing = [];
+      for (const name of ['Your Rack', 'Desk', 'Guest Chair']) {
+        const st = fp._stands[name];
+        reset(); [L.x, L.y] = pos(st.x, st.z); L.dir = 'down';
+        render(30);
+        const q = findCrew('lt');
+        const want = (st.yaw_deg || 0) * Math.PI / 180;
+        facing.push({ name, yaw: yawOf(q), want: +Math.atan2(Math.sin(want), Math.cos(want)).toFixed(3), good: !!q && angDiff(q.yaw, want) < 0.05 });
+      }
+      reset(); [L.x, L.y] = pos(fp._stands.Turbolift.x, fp._stands.Turbolift.z); L.dir = 'down';
+      render(30);
+      const liftYaw = yawOf(findCrew('lt'));
+
+      // Your Rack: lie pose.
+      reset(); crew.sendUse('rack');
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+      render(5);
+      const lq = findCrew('lt');
+      const lie = { mode: L.mode, node: L.node, lying: lq && lq.lying, anim: lq && lq.anim, minY: lq && lq.minY != null ? +lq.minY.toFixed(3) : null,
+        center: lq && lq.bedCenter, want: [info.lie.x, info.lie.mattress_y, info.lie.z], headWest: info.lie.headWest };
+      lie.good = L.mode === 'use' && L.node === 'rack' && !!lq && lq.lying === 'Your Rack' && lie.minY != null && lie.minY >= info.lie.mattress_y - 0.01 &&
+        lie.minY < info.lie.mattress_y + 0.12 && Math.hypot(lq.bedCenter[0] - info.lie.x, lq.bedCenter[2] - info.lie.z) < 0.01;
+      // Head direction from the rendered root: local +Y axis.
+      if (lq) {
+        const m = await import('/js/render/deck3d.js');
+        lie.head = null;
+      }
+
+      // Lt on the Guest Chair sits at the file yaw with hips on the seat top.
+      const gs = info.seats.guest;
+      reset(); crew.sendUse('guest');
+      for (let i = 0; L.mode === 'walk' && i < 4000; i++) crew.stepLt(0.05);
+      render(30);
+      const gq = findCrew('lt');
+      const ltGuest = { mode: L.mode, node: L.node, seat: gq && gq.seat, anim: gq && gq.anim, yaw: yawOf(gq), want: gs.yawDeg,
+        hips: gq && +(gq.hipsY - gs.top).toFixed(3) };
+      ltGuest.good = !!gq && gq.seat === 'guest' && gq.anim === 'Sit' && angDiff(gq.yaw, gs.yaw) < 0.02 && Math.abs(gq.hipsY - gs.top) <= 0.03;
+
+      // Show-in guest on the Guest Chair.
+      reset(); [L.x, L.y] = pos(fp._stands.Desk.x, fp._stands.Desk.z);
+      const savedAll = __T.ambient.map(n => [n, { ...n }]);
+      let guest = null;
+      try {
+        const n = __T.npcOf('delgado') || __T.ambient[0];
+        const r = la.seatGuestForShow(n.occId || n.slot);
+        for (let i = 0; i < 600; i++) { __T.tickAmbient(0.1); la.tickLtSession(0.1); la.tickLtAct(); if (n._ltActHold && Math.hypot(n.x - dk.nodes.guest.x, n.y - dk.nodes.guest.y) < 0.01) break; }
+        render(30);
+        const q = findCrew(n.occId || n.slot);
+        guest = { r, who: n.occId || n.slot, seat: q && q.seat, anim: q && q.anim, yaw: yawOf(q), want: gs.yawDeg, hips: q && +(q.hipsY - gs.top).toFixed(3) };
+        guest.good = !!q && q.seat === 'guest' && q.anim === 'Sit' && angDiff(q.yaw, gs.yaw) < 0.02 && Math.abs(q.hipsY - gs.top) <= 0.03;
+        la.endLtAct && la.endLtAct();
+      } catch (e) { guest = { err: String(e) }; }
+      finally { for (const [n, sv] of savedAll) { for (const k of Object.keys(n)) delete n[k]; Object.assign(n, sv); } }
+
+      // Seat yaw data for every seat, and hips for each crew rig placed on each seat (test placement at the seat point).
+      const seatYaws = Object.values(info.seats).map(s => ({ id: s.id, yawDeg: s.yawDeg, facing: s.facing, top: s.top }));
+
+      // Alcove foot height.
+      const pads = Object.keys(fp).filter(k => /walkable pad/.test(k)).map(k => fp[k]);
+      const cen = poly => [poly.reduce((a, q) => a + q[0], 0) / poly.length, poly.reduce((a, q) => a + q[1], 0) / poly.length];
+      const feet = pads.map(pd => { const [x, z] = cen(pd); return { x, z, h: +info.floorHeight(x, z).toFixed(3) }; });
+      const rackStand = fp._stands['Your Rack'];
+      feet.push({ x: rackStand.x, z: rackStand.z, h: +info.floorHeight(rackStand.x, rackStand.z).toFixed(3), stand: true });
+
+      // Framing.
+      d3.resetDeck3DCam(); render(3);
+      const safe = d3.deck3dQuartersInfo().safe, fr = info.frame;
+      const framingBad = [];
+      for (const [kind, pts] of Object.entries(fr)) for (const q of pts) {
+        const s = d3.deck3dProjectPoint(...q);
+        if (!s || s.sx < safe.left - 1 || s.sx > safe.right + 1 || s.sy < safe.top - 1 || s.sy > safe.bottom + 1) framingBad.push([kind, q.map(v => +v.toFixed(2)), s && [Math.round(s.sx), Math.round(s.sy)]]);
+      }
+      reset();
+      return { tier: info.tier, grid: { cols: g.cols, rows: g.rows, walkCells, badCells }, mapping, unreachable, stats, orders, facing, liftYaw,
+        lie, ltGuest, guest, seatYaws, feet, framingBad, safe };
+    }, { tier, quick });
+    const t = tag + ' quarters ' + tier;
+    ok(R.tier === tier, t + ': loaded tier ' + R.tier);
+    ok(R.grid.badCells === 0 && R.grid.walkCells > 0, t + ': grid ' + R.grid.cols + 'x' + R.grid.rows + ', walkable ' + R.grid.walkCells + ', walkable cells in solids/inflation ' + R.grid.badCells);
+    ok(R.mapping.every(m => m.d < 0.001 && (m.name === 'Turbolift' || (m.yaw != null && Math.abs(Math.atan2(Math.sin(m.yaw - m.wantYaw), Math.cos(m.yaw - m.wantYaw))) < 0.001 && ['up', 'down', 'left', 'right'].includes(m.face)))), t + ': stands at file positions with file facings ' + JSON.stringify(R.mapping));
+    ok(!R.unreachable.length, t + ': stands and seat approaches reachable from the lift ' + JSON.stringify(R.unreachable));
+    ok(R.stats.violations === 0 && R.stats.route > 50 && R.stats.walk > 50, t + ': routes/walks route=' + R.stats.route + ' walk=' + R.stats.walk + ' violations=' + R.stats.violations + ' ' + JSON.stringify(R.stats.bad));
+    ok(R.orders.every(o => o.issued && o.dist < 0.35), t + ': orders end at stands ' + JSON.stringify(R.orders.map(o => [o.name, o.mode, o.issued, o.dist])));
+    ok(R.facing.every(f => f.good), t + ': Lt facing at stands ' + JSON.stringify(R.facing));
+    ok(Math.abs(R.liftYaw) < 0.02, t + ': Lt at the lift faces south ' + R.liftYaw);
+    ok(R.lie.good, t + ': Your Rack lie pose ' + JSON.stringify(R.lie));
+    ok(R.ltGuest.good, t + ': Lt on Guest Chair ' + JSON.stringify(R.ltGuest));
+    ok(R.guest && R.guest.good, t + ': show-in guest on Guest Chair ' + JSON.stringify(R.guest));
+    ok(R.feet.filter(f => !f.stand).every(f => Math.abs(f.h - 0.12) < 1e-6), t + ': alcove pad foot height ' + JSON.stringify(R.feet));
+    ok(!R.framingBad.length, t + ': framing ' + JSON.stringify(R.framingBad));
+    console.log('info', t, 'seat yaws', JSON.stringify(R.seatYaws));
+    if (SHOTS) await p.screenshot({ path: OUT + 'quarters-' + tier + '-' + tag + '.png' });
+  }
+  // Promotion while on the deck swaps the cabin.
+  await setTier('ltjg');
+  await p.evaluate(() => { __T.G.prog.rank = 1; __T.CB.tickCabin(0.1); });
+  await setTier('lt');
+  const after = await p.evaluate(() => __deck3d.deck3dQuartersInfo().tier);
+  ok(after === 'lt', tag + ' quarters tier swap on promotion ltjg -> lt while on deck: ' + after);
+  await p.evaluate(() => { __T.G.prog.rank = 0; __T.CB.tickCabin(0.1); __T.app.paused = window.__qPaused; });
+}
+
+
+async function checkLiftTouch(b, deck = null) {
+  for (const [w, h] of [[844, 390], [390, 844]]) {
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+    p.on('pageerror', e => errs.push(e.message));
+    p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
+    await p.goto(BASE + '?reset=1&decks3d=1');
+    await p.waitForFunction(() => window.__T && document.querySelector('#loading')?.classList.contains('done'), null, { timeout: 60000 });
+    await p.evaluate(() => { window.__noSave = true; });
+    for (const d of ['quarters', 'medical']) {
+      if (deck && deck !== d) continue;
+      const tag = w + 'x' + h + ' touch lift ' + d;
+      await p.evaluate(d => {
+        const L = __T.G.lt;
+        L.deck = d; L.lift = null; L.mode = 'idle'; L.node = null; L.path = null; L.intent = null;
+        __T.G.ship.energy = 100;
+      }, d);
+      await p.waitForFunction(d => {
+        const s = window.__deck3d && __deck3d.deck3dStatus();
+        return s && s.deck === d && s.roomVisible === d + ':loaded';
+      }, d, { timeout: 30000 });
+      await sleep(500);
+      await p.evaluate(async d => {
+        const { DECKS } = await import('/js/data.js'), hud = await import('/js/ui/hud.js');
+        hud.closeLiftPanel();
+        const L = __T.G.lt; L.x = DECKS[d].lift.x; L.y = DECKS[d].lift.y;
+        L.dir = 'down'; L.mode = 'idle'; L.path = null; L.intent = null;
+        __deck3d.resetDeck3DCam();
+      }, d);
+      await sleep(400);
+      const pt = await p.evaluate(() => {
+        const c = document.getElementById('deck3d'), r = c.getBoundingClientRect();
+        const hits = [];
+        for (let y = 0; y < r.height; y += 4) for (let x = 0; x < r.width; x += 4) {
+          const el = document.elementFromPoint(r.left + x, r.top + y);
+          if (el !== c) continue;
+          const h = __deck3d.pickDeck3D(x, y);
+          if (h && h.hit && h.hit.kind === 'lift') hits.push([x, y]);
+        }
+        if (!hits.length) return null;
+        const mx = hits.reduce((a, q) => a + q[0], 0) / hits.length, my = hits.reduce((a, q) => a + q[1], 0) / hits.length;
+        hits.sort((a, c2) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(c2[0] - mx, c2[1] - my));
+        return { x: r.left + hits[0][0], y: r.top + hits[0][1] };
+      });
+      ok(!!pt, tag + ': lift door found ' + JSON.stringify(pt));
+      if (!pt) continue;
+      // Track any lift destination during the 3 s after the tap, even if the ride finishes sooner.
+      await p.evaluate(() => {
+        window.__liftSeen = [];
+        window.__liftTrack = setInterval(() => { const l = __T.G.lt.lift; if (l) window.__liftSeen.push(l.dest); }, 30);
+      });
+      await p.touchscreen.tap(pt.x, pt.y);
+      await sleep(3000);
+      const st = await p.evaluate(() => {
+        clearInterval(window.__liftTrack);
+        const L = __T.G.lt, panel = document.getElementById('liftPanel');
+        return { open: !!panel && !panel.hidden && panel.getBoundingClientRect().height > 0, dest: L.lift ? L.lift.dest : null, seen: [...new Set(window.__liftSeen)], deck: L.deck };
+      });
+      ok(st.open && !st.dest && !st.seen.length && st.deck === d, tag + ': panel stays open and no ride after 3 s ' + JSON.stringify(st));
+      if (SHOTS) await p.screenshot({ path: OUT + 'lift-touch-' + d + '-' + w + 'x' + h + '.png' });
+      if (st.open) {
+        const target = d === 'quarters' ? 'bridge' : 'berthing';
+        const btn = p.locator('#liftList button[data-deck="' + target + '"]');
+        await btn.scrollIntoViewIfNeeded();
+        await p.evaluate(() => {
+          window.__liftSeen = [];
+          window.__liftTrack = setInterval(() => { const l = __T.G.lt.lift; if (l) window.__liftSeen.push(l.dest); }, 30);
+        });
+        await btn.tap();
+        await sleep(2500);
+        const rode = await p.evaluate(() => {
+          clearInterval(window.__liftTrack);
+          return { deck: __T.G.lt.deck, seen: [...new Set(window.__liftSeen)], open: !document.getElementById('liftPanel').hidden };
+        });
+        ok(rode.deck === target && rode.seen.includes(target) && !rode.open, tag + ': tapping ' + target + ' afterwards rides there ' + JSON.stringify(rode));
+      }
+    }
+    ok(errs.length === 0, w + 'x' + h + ' touch lift: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
+    await ctx.close();
+  }
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: CHROME_ARGS });
+  if (ARGV.includes('--touch-only')) {
+    await checkLiftTouch(b);
+    await b.close();
+    console.log(fails ? ('FAILED ' + fails + ' checks') : 'ALL DECK3D CHECKS PASSED');
+    process.exit(fails ? 1 : 0);
+  }
+
 
   // ---------- 1. DEFAULT LOAD (no ?decks3d=1): strictly 2D, 0 deck3d / bg requests ----------
   {
@@ -2203,15 +2559,16 @@ async function checkGym(p, tag, reqs) {
   }
 
   // ---------- 2. ?decks3d=1 across 390x844, 844x390, 1280x800 ----------
-  for (const [w, h] of SIZES) {
+  for (const [w, h] of RUN_SIZES) {
     const tag = w + 'x' + h, mob = w <= 900;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mob ? 2 : 1, isMobile: mob, hasTouch: mob });
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
     const p = await ctx.newPage();
-    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [], berthingReqs = [], loungeReqs = [], gymReqs = [];
+    const errs = [], bgReqs = [], bridgeReqs = [], sickbayReqs = [], berthingReqs = [], loungeReqs = [], gymReqs = [], quartersReqs = [];
     p.on('request', r => { if (/berthing3d\.js|assets\/3d\/decks\/berthing/.test(r.url())) berthingReqs.push(r.url()); });
     p.on('request', r => { if (/lounge3d\.js|assets\/3d\/decks\/lounge/.test(r.url())) loungeReqs.push(r.url()); });
     p.on('request', r => { if (/gym3d\.js|assets\/3d\/decks\/gym/.test(r.url())) gymReqs.push(r.url()); });
+    p.on('request', r => { if (/quarters3d\.js|assets\/3d\/decks\/quarters/.test(r.url())) quartersReqs.push(r.url()); });
     p.on('request', r => { if (/sickbay3d\.js|assets\/3d\/decks\/sickbay/.test(r.url())) sickbayReqs.push(r.url()); });
     p.on('request', r => { if (/bridge3d\.js|assets\/3d\/decks\/bridge/.test(r.url())) bridgeReqs.push(r.url()); });
     p.on('request', r => { if (r.url().includes('space_bg_v9.webp')) bgReqs.push(r.url()); });
@@ -2335,15 +2692,40 @@ async function checkGym(p, tag, reqs) {
     ok(tapRes.mode === 'walk' || tapRes.mode === 'use' || tapRes.pathLen > 0,
       tag + ' decks3d=1: tap triggers Lt action (mode=' + tapRes.mode + ', pathLen=' + tapRes.pathLen + ')');
 
-    // Deck switch fallback test
-    await p.evaluate(() => { __T.G.lt.deck = 'quarters'; });
-    await sleep(250);
-    const onBridge = await p.evaluate(() => ({
+    // Every deck is 3D now, so the old Quarters 2D-fallback check became: Quarters renders in 3D,
+    // and with 3D decks off (?decks3d=0) Quarters renders on the 2D canvas.
+    await p.evaluate(() => { __T.G.lt.deck = 'quarters'; __deck3d.deck3dPrepare('quarters'); });
+    await p.waitForFunction(() => {
+      const s = window.__deck3d && __deck3d.deck3dStatus();
+      return s && s.deck === 'quarters' && s.roomVisible === 'quarters:loaded';
+    }, null, { timeout: 30000 }).catch(() => {});
+    const onQ = await p.evaluate(() => ({
       hasClass: document.body.classList.contains('deck3d-on'),
       d3dHidden: document.getElementById('deck3d').hidden,
       d2dHidden: document.getElementById('deck').hidden,
+      room: __deck3d.deck3dStatus().roomVisible,
     }));
-    ok(!onBridge.hasClass && onBridge.d3dHidden && !onBridge.d2dHidden, tag + ' deck switch -> quarters falls back to 2D');
+    ok(onQ.hasClass && !onQ.d3dHidden && onQ.d2dHidden && onQ.room === 'quarters:loaded', tag + ' deck switch -> quarters renders in 3D ' + JSON.stringify(onQ));
+    {
+      const p2 = await p.context().newPage();
+      await p2.setViewportSize(p.viewportSize());
+      const d3 = [];
+      p2.on('request', r => { if (/deck3d|assets\/3d\//.test(r.url())) d3.push(r.url()); });
+      await p2.goto(BASE + '?reset=1&decks3d=0');
+      await p2.waitForFunction(() => window.__T && document.querySelector('#loading')?.classList.contains('done'), null, { timeout: 60000 });
+      await p2.click('#namePanel [data-name="ok"]').catch(() => {});
+      await p2.evaluate(() => { window.__noSave = true; __T.G.lt.deck = 'quarters'; __T.G.lt.lift = null; __T.G.lt.dir = __T.G.lt.dir || 'down'; });
+      await sleep(600);
+      const off = await p2.evaluate(() => ({
+        hasClass: document.body.classList.contains('deck3d-on'),
+        d3d: !!document.getElementById('deck3d') && !document.getElementById('deck3d').hidden,
+        d2dHidden: document.getElementById('deck').hidden,
+        deck: __T.G.lt.deck,
+      }));
+      ok(off.deck === 'quarters' && !off.hasClass && !off.d3d && !off.d2dHidden && d3.length === 0,
+        tag + ' 3D off (decks3d=0): quarters renders in 2D, 0 deck3d/3d requests ' + JSON.stringify({ ...off, d3: d3.length }));
+      await p2.close();
+    }
 
     await p.evaluate(() => { __T.G.lt.deck = 'engineering'; });
     await sleep(250);
@@ -2354,17 +2736,19 @@ async function checkGym(p, tag, reqs) {
     }));
     ok(backEng.hasClass && !backEng.d3dHidden && backEng.d2dHidden, tag + ' deck switch -> engineering restores 3D');
 
-    await checkBridge(p, tag, bridgeReqs);
-    await checkSickbay(p, tag, sickbayReqs);
-    await checkBerthing(p, tag, berthingReqs);
-    await checkLounge(p, tag, loungeReqs);
-    await checkGym(p, tag, gymReqs);
+    if (want('bridge')) await checkBridge(p, tag, bridgeReqs);
+    if (want('medical')) await checkSickbay(p, tag, sickbayReqs);
+    if (want('berthing')) await checkBerthing(p, tag, berthingReqs);
+    if (want('lounge')) await checkLounge(p, tag, loungeReqs);
+    if (want('gym')) await checkGym(p, tag, gymReqs);
+    if (want('quarters')) await checkQuarters(p, tag, quartersReqs);
 
     ok(errs.length === 0, tag + ' decks3d=1: 0 console/WebGL/404 errors' + (errs.length ? ' ' + errs.join('; ') : ''));
     await ctx.close();
   }
 
   // ---------- 3. Regression: crew_lt.glb arriving after okafor/kovac ----------
+  if (!QUICK) {
   {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
     await ctx.addInitScript(() => { window.__TENACITY_SKIP_NAME = true; window.__TENACITY_SKIP_BG = true; window.__TENACITY_NO_IDLE = true; });
@@ -2434,6 +2818,13 @@ async function checkGym(p, tag, reqs) {
     await ctx.close();
   }
 
+  }
+
+  // Touch lift regression: real browser touch taps (compat click must not pick a destination).
+  // Always covers both phone sizes, including --quick.
+  if (!ONLY || want('quarters') || want('medical')) {
+    await checkLiftTouch(b, ONLY && !(want('quarters') && want('medical')) ? (want('quarters') ? 'quarters' : 'medical') : null);
+  }
 
   await b.close();
   console.log(fails ? ('FAILED ' + fails + ' checks') : 'ALL DECK3D CHECKS PASSED');

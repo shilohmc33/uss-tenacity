@@ -90,6 +90,7 @@ export function buildHud() {
   $("#crewBar").innerHTML = OFFICERS.map(o => `<div class="crew" id="crew-${o.id}"><img src="assets/${o.img}.webp" alt="${o.who}"><div><div class="n">${o.who}</div><div class="r">${o.role}</div><div class="a">${o.ability} — <span class="r">${o.desc}</span></div><div class="s" id="cs-${o.id}"></div></div></div>`).join("");
   on("log", addLogLine);
   on("toast", showToast);
+  on("dismiss", msg => { for (const d of [...document.querySelectorAll("#toasts .toast")]) if (d.textContent === msg) d.remove(); });
   // encounter weighting: the battlecruiser's red-alert card (non-modal; tap or wait ~7 s)
   $("#toasts").insertAdjacentHTML("afterend", `<div id="bcCard" hidden role="alert"><div class="k"></div><div class="t"></div><div class="c"></div><div class="l"></div><div class="tap">TAP TO DISMISS</div></div>`);
   $("#bcCard").addEventListener("click", hideAlertCard);

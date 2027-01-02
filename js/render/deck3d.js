@@ -12,6 +12,7 @@ import { setDeck3DPathing, snapToFloor, findPath, nearestWalkablePoint } from ".
 import { TREN } from "../data.js";
 import { ambientOnDeck, ltChatPartner, seatedOn, setDeck3DConsoles, FUN, ARGUE } from "../npc-ambient.js";
 import { sparSpot } from "../lt-act.js";
+import { tierIdFor } from "../cabin.js";
 import { AMBIENT_NPCS } from "../data.js";
 
 const ASSET_BASE = "assets/3d/decks/";
@@ -28,12 +29,13 @@ const MAX_DPR = 2;
 export const DECK_MAPS = {
   engineering: { ax: 17.88, bx: -9.375, az: 11.888, bz: -5.801, x0: -7.22, x1: 7.22, z0: -5.12, z1: 5.44 },
   gym:         { ax: 20.532, bx: -12.916, az: 15.053, bz: -6.502, x0: -12.3, x1: 7.0, z0: -6.05, z1: 8.1 },
+  quarters:    { ax: 14.0, bx: -7.0, az: 12.8, bz: -7.64, x0: -6.4, x1: 6.4, z0: -7.1, z1: 4.6 },
   lounge:      { ax: 20.532, bx: -12.916, az: 15.053, bz: -6.502, x0: -12.3, x1: 7.0, z0: -6.05, z1: 8.1 },
   berthing:    { ax: 23.6, bx: -12.85, az: 17.9, bz: -8.85, x0: -11.73, x1: 9.53, z0: -7.98, z1: 8.12 },
   medical:     { ax: 24.138, bx: -12.069, az: 16.092, bz: -8.046, x0: -10.963, x1: 10.259, z0: -7.141, z1: 7.945 },
   bridge:      { ax: 17.88, bx: -8.94,  az: 11.92,  bz: -5.96,  x0: -8.10, x1: 8.10, z0: -4.30, z1: 3.62 },
 };
-const currentDeck = () => ["bridge", "medical", "berthing", "lounge", "gym"].includes(G.lt.deck) ? G.lt.deck : "engineering";
+const currentDeck = () => ["bridge", "medical", "berthing", "lounge", "gym", "quarters"].includes(G.lt.deck) ? G.lt.deck : "engineering";
 const mapOf = deck => DECK_MAPS[deck] || DECK_MAPS.engineering;
 
 export function deckTo3D(fx, fy, deck = currentDeck()) {
@@ -51,7 +53,7 @@ export function world3DToDeck(x, z, deck = currentDeck()) {
     clamp((z - m.bz) / m.az, 0.02, 0.98),
   ];
 }
-function floorY(x, z, deck = currentDeck()) { return deck === "bridge" && bridge ? bridge.floor(x, z) : deck === "gym" && gym ? gym.floorHeight(x, z) : 0; }
+function floorY(x, z, deck = currentDeck()) { return deck === "bridge" && bridge ? bridge.floor(x, z) : deck === "gym" && gym ? gym.floorHeight(x, z) : deck === "quarters" && quarters ? quarters.floorHeight(x, z) : 0; }
 
 // ---------- Main Engineering v9 3D Solid Footprints & Walk Grid (0.26m crew radius) ----------
 const CREW_RADIUS = 0.26;
@@ -125,6 +127,7 @@ export function deck3dFootprintHit(x, z, pad = CREW_RADIUS, deck = currentDeck()
   if (deck === "berthing") return berthing ? berthing.hit(x, z, pad) : "Berthing not loaded";
   if (deck === "lounge") return lounge ? lounge.hit(x, z, pad) : "Lounge not loaded";
   if (deck === "gym") return gym ? gym.hit(x, z, pad) : "Gym not loaded";
+  if (deck === "quarters") return quarters ? quarters.hit(x, z, pad) : "Quarters not loaded";
   if (x < INTERIOR.x0 + pad || x > INTERIOR.x1 - pad || z < INTERIOR.z0 + pad || z > INTERIOR.z1 - pad) {
     return "InteriorWall";
   }
@@ -158,6 +161,7 @@ export function deck3dGridStats(deck = currentDeck()) {
   if (deck === "berthing" && berthing) return { ...berthing.stats };
   if (deck === "lounge" && lounge) return { ...lounge.stats };
   if (deck === "gym" && gym) return { ...gym.stats };
+  if (deck === "quarters" && quarters) return { ...quarters.stats, tier: quarters.tier };
   return { ...(deck === "bridge" && bridge ? bridge.stats : grid3Stats) };
 }
 
@@ -544,6 +548,7 @@ export function deck3dPrepare(deck) {
   if (deck === "berthing") return !!(berthing && berthingGroup && !berthingFailed);
   if (deck === "lounge") return !!(lounge && loungeGroup && !loungeFailed);
   if (deck === "gym") return !!(gym && gymGroup && !gymFailed);
+  if (deck === "quarters") return !!(quarters && quartersGroup && !quartersFailed && quarters.tier === quartersTier());
   return true;
 }
 export function deck3dFailed() { return failed; }
@@ -552,7 +557,7 @@ export function deck3dStatus() {
     ready: deck3dReady(),
     failed,
     deck: currentDeck(),
-    roomLoaded: currentDeck() === "bridge" ? !!bridgeGroup : currentDeck() === "medical" ? !!sickbayGroup : currentDeck() === "berthing" ? !!berthingGroup : currentDeck() === "lounge" ? !!loungeGroup : currentDeck() === "gym" ? !!gymGroup : roomLoaded,
+    roomLoaded: currentDeck() === "bridge" ? !!bridgeGroup : currentDeck() === "medical" ? !!sickbayGroup : currentDeck() === "berthing" ? !!berthingGroup : currentDeck() === "lounge" ? !!loungeGroup : currentDeck() === "gym" ? !!gymGroup : currentDeck() === "quarters" ? !!quartersGroup : roomLoaded,
     roomVisible: renderedDeck,
     bgLoaded,
     grid3: deck3dGridStats(),
@@ -560,13 +565,13 @@ export function deck3dStatus() {
     crewActive: [...crewInstances.keys()].map(id => {
       const c = crewInstances.get(id);
       const base = { id, rig: c.rigKey, source: c.sourceKey, model: identifyCrewModel(c.root), anim: c.curAnim, x: +c.x.toFixed(2), z: +c.z.toFixed(2) };
-      if (["bridge", "medical", "berthing", "lounge", "gym"].includes(currentDeck())) Object.assign(base, {
+      if (["bridge", "medical", "berthing", "lounge", "gym", "quarters"].includes(currentDeck())) Object.assign(base, {
         visible: c.root.visible, x: c.root.position.x, y: c.root.position.y, z: c.root.position.z,
         yaw: c.root.rotation.y, seat: c.seat || null,
         hipsY: hipsWorldY(c),
         actions: Object.fromEntries(Object.entries(c.actions).map(([k, a]) => [k, +a.getEffectiveWeight().toFixed(3)])),
         animTime: c.curAnim && c.actions[c.curAnim] ? +c.actions[c.curAnim].time.toFixed(3) : null,
-        ...(["medical", "berthing"].includes(currentDeck()) ? { lying: c.lying || null, bedCenter: c.lying ? c.bedCenter : null, minY: c.lying ? lowestVertexY(c) : null } : {}),
+        ...(["medical", "berthing", "quarters"].includes(currentDeck()) ? { lying: c.lying || null, bedCenter: c.lying ? c.bedCenter : null, minY: c.lying ? lowestVertexY(c) : null } : {}),
       });
       return base;
     }),
@@ -865,6 +870,108 @@ function loadGym() {
   });
 }
 
+// ---------- Quarters: one cabin tier at a time ----------
+let quarters = null, quartersGroup = null, quartersBadge = null, quartersLoading = null, quartersFailed = false;
+let quartersWanted = null;
+export function quartersTier() {
+  const c = G.prog && G.prog.cabin;
+  const t = c && c.tier ? c.tier : tierIdFor(G.prog ? G.prog.rank : 0);
+  return ["ltjg", "lt", "ltcmdr", "cmdr"].includes(t) ? t : "ltjg";
+}
+
+function applyQuarters3DPathing() {
+  const dk = DECKS.quarters, fp = quarters.fp;
+  const old = { lift: [dk.lift.x, dk.lift.y], nodes: Object.fromEntries(Object.entries(dk.nodes).map(([k, n]) => [k, [n.x, n.y]])) };
+  const f = (x, z) => world3DToDeck(x, z, "quarters");
+  setDeck3DPathing("quarters", quarters.pathing);
+  const apply = (n, name) => {
+    const s = fp._stands[name], m = s.marker || { x: s.x + s.facing_vec[0] * 0.65, z: s.z + s.facing_vec[1] * 0.65 };
+    [n.x, n.y] = f(s.x, s.z);
+    [n.mx, n.my] = f(m.x, m.z);
+    // Keep 2D direction names on the node (the 2D renderer indexes sprite rows by dir);
+    // the exact file yaw, including diagonals, goes in faceYaw for 3D.
+    if (name !== "Turbolift") {
+      const yaw = (s.yaw_deg || 0) * Math.PI / 180;
+      n.faceYaw = yaw;
+      n.face = Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw)) ? (Math.sin(yaw) > 0 ? "right" : "left") : (Math.cos(yaw) > 0 ? "down" : "up");
+    }
+  };
+  apply(dk.lift, "Turbolift");
+  apply(dk.nodes.rack, "Your Rack");
+  apply(dk.nodes.desk, "Desk");
+  apply(dk.nodes.guest, "Guest Chair");
+  // The show-in guest sits on the Guest Chair at the file's seat point and yaw.
+  const gs = quarters.seats.guest, gn = dk.nodes.guest;
+  if (gs && gn.seat) {
+    const [sx, sy] = f(gs.x, gs.z);
+    gn.seat = { ...gn.seat, at: [sx, sy], stand: [gn.x, gn.y] };
+  }
+  // Carry anyone standing on an old 2D or previous-tier spot over to the new spot.
+  const remap = (o) => {
+    if (!o || o.deck !== "quarters" || o.x == null) return;
+    const near = (a) => a && Math.hypot((o.x - a[0]) * 960, (o.y - a[1]) * 640) < 6;
+    if (near(old.lift)) { o.x = dk.lift.x; o.y = dk.lift.y; return; }
+    for (const k of Object.keys(old.nodes)) if (near(old.nodes[k])) { o.x = dk.nodes[k].x; o.y = dk.nodes[k].y; return; }
+    if (!quarters.pathing.isClearFrac(o.x, o.y)) { const q = nearestWalkablePoint("quarters", o.x, o.y); o.x = q[0]; o.y = q[1]; }
+  };
+  const L = G.lt;
+  if (L.deck === "quarters" && !L.lift) {
+    if (L.mode === "use" && L.node && dk.nodes[L.node]) { L.x = dk.nodes[L.node].x; L.y = dk.nodes[L.node].y; }
+    else remap(L);
+    if (L.mode === "walk" && L.path && L.path.length) {
+      const it = L.intent || {};
+      const n = it.kind === "use" ? dk.nodes[it.node] : it.kind === "liftPanel" || it.kind === "liftRide" ? dk.lift : null;
+      const end = n ? [n.x, n.y] : L.path[L.path.length - 1];
+      const dest = quarters.pathing.isClearFrac(end[0], end[1]) ? end : nearestWalkablePoint("quarters", end[0], end[1]);
+      const p = findPath("quarters", L.x, L.y, dest[0], dest[1]);
+      if (p && p.length) { L.path = p; L.pathI = 0; }
+    }
+  }
+  for (const n of AMBIENT_NPCS) {
+    if (n.deck !== "quarters") continue;
+    remap(n);
+    if (n.spot && n.spot.seat === "guest") { n.spot.x = gn.x; n.spot.y = gn.y; n.x = gn.x; n.y = gn.y; }
+  }
+}
+
+function loadQuarters() {
+  const tier = quartersTier();
+  if (quarters && quarters.tier === tier) return;
+  if (quartersLoading === tier) return;
+  quartersLoading = tier;
+  quartersFailed = false;
+  Promise.all([
+    import("./quarters3d.js"),
+    fetch(ASSET_BASE + `quarters_${tier}_footprints.json`).then(r => {
+      if (!r.ok) throw new Error("Quarters footprints HTTP " + r.status);
+      return r.json();
+    }),
+    new GLTFLoader().loadAsync(ASSET_BASE + `quarters_${tier}.glb`),
+  ]).then(([mod, fp, gltf]) => {
+    if (quartersLoading !== tier) return;
+    if (quartersTier() !== tier) { quartersLoading = null; loadQuarters(); return; }
+    if (quartersGroup) {
+      scene.remove(quartersGroup);
+      quartersGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) { for (const k of Object.keys(m)) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
+    }
+    quarters = mod.createQuartersGeometry(fp, CREW_RADIUS, tier);
+    quartersGroup = gltf.scene;
+    quartersGroup.visible = false;
+    scene.add(quartersGroup);
+    applyQuarters3DPathing();
+    if (!quartersBadge) { quartersBadge = makeLabelSprite("TURBOLIFT"); fxRoot.add(quartersBadge); }
+    const lm = fp._stands.Turbolift.marker || fp._stands.Turbolift;
+    quartersBadge.position.set(lm.x, 2.75, lm.z - 0.6);
+    quartersLoading = null;
+    renderedDeck = null;
+    syncDeckRoom(currentDeck());
+  }).catch(err => {
+    console.warn("[deck3d] Quarters load failed:", err);
+    quartersFailed = true;
+    quartersLoading = null;
+  });
+}
+
 let lounge = null, loungeGroup = null, loungeBadge = null, loungeStarted = false, loungeFailed = false;
 
 function applyLounge3DPathing() {
@@ -1055,9 +1162,14 @@ function loadSickbay() {
 }
 
 function syncDeckRoom(deck) {
-  if (deck !== "bridge" && deck !== "medical" && deck !== "berthing" && deck !== "lounge" && deck !== "gym") deck = "engineering";
-  if (deck === "bridge") loadBridge(); else if (deck === "medical") loadSickbay(); else if (deck === "berthing") loadBerthing(); else if (deck === "lounge") loadLounge(); else if (deck === "gym") loadGym(); else loadEngineering();
-  const room = deck === "bridge" ? bridgeGroup : deck === "medical" ? sickbayGroup : deck === "berthing" ? berthingGroup : deck === "lounge" ? loungeGroup : deck === "gym" ? gymGroup : roomGroup;
+  if (deck !== "bridge" && deck !== "medical" && deck !== "berthing" && deck !== "lounge" && deck !== "gym" && deck !== "quarters") deck = "engineering";
+  if (deck === "bridge") loadBridge(); else if (deck === "medical") loadSickbay(); else if (deck === "berthing") loadBerthing(); else if (deck === "lounge") loadLounge(); else if (deck === "gym") loadGym(); else if (deck === "quarters") loadQuarters(); else loadEngineering();
+  // cabin.js applyTier() re-points the quarters lift/nodes to the 2D tier plate; put the 3D stands back.
+  if (deck === "quarters" && quarters && quarters.tier === quartersTier()) {
+    const st = quarters.fp._stands.Turbolift, [lx, ly] = world3DToDeck(st.x, st.z, "quarters");
+    if (Math.abs(DECKS.quarters.lift.x - lx) > 1e-6 || Math.abs(DECKS.quarters.lift.y - ly) > 1e-6) applyQuarters3DPathing();
+  }
+  const room = deck === "bridge" ? bridgeGroup : deck === "medical" ? sickbayGroup : deck === "berthing" ? berthingGroup : deck === "lounge" ? loungeGroup : deck === "gym" ? gymGroup : deck === "quarters" ? quartersGroup : roomGroup;
   if (roomGroup) roomGroup.visible = deck === "engineering";
   if (bridgeGroup) bridgeGroup.visible = deck === "bridge";
   if (sickbayGroup) sickbayGroup.visible = deck === "medical";
@@ -1068,6 +1180,8 @@ function syncDeckRoom(deck) {
   if (loungeBadge) loungeBadge.visible = deck === "lounge";
   if (gymGroup) gymGroup.visible = deck === "gym";
   if (gymBadge) gymBadge.visible = deck === "gym";
+  if (quartersGroup) quartersGroup.visible = deck === "quarters";
+  if (quartersBadge) quartersBadge.visible = deck === "quarters";
   if (liftBadge) liftBadge.visible = deck === "engineering";
   for (const b of bridgeBadges) b.visible = deck === "bridge";
   const tag = deck + (room ? ":loaded" : ":loading");
@@ -1087,6 +1201,9 @@ function syncDeckRoom(deck) {
   }
 }
 
+export function deck3dQuartersInfo() {
+  return quarters ? { tier: quarters.tier, fp: quarters.fp, seats: quarters.seats, lie: quarters.lie, safe: bridgeSafe, frame: quartersFramePoints(), floorHeight: (x, z) => quarters.floorHeight(x, z) } : null;
+}
 export function deck3dGymInfo() {
   return gym ? { fp: gym.fp, seats: gym.seats, safe: bridgeSafe, frame: gymFramePoints(), floorHeight: (x, z) => gym.floorHeight(x, z) } : null;
 }
@@ -1230,6 +1347,12 @@ function setCrewAnim(inst, name, timeScale = 1) {
 }
 
 function faceDirToYaw(dir) {
+  if (dir === "north") return Math.PI;
+  if (dir === "south") return 0;
+  if (dir === "east") return Math.PI / 2;
+  if (dir === "west") return -Math.PI / 2;
+  if (dir === "north-east") return Math.PI * 150 / 180 * 0 + 5 * Math.PI / 6;
+  if (dir === "north-west") return -5 * Math.PI / 6;
   if (dir === "up") return Math.PI;         // -Z (north)
   if (dir === "down") return 0;             // +Z (south)
   if (dir === "right") return Math.PI / 2;  // +X (east)
@@ -1395,6 +1518,20 @@ function loungeSeatAt(x, z) {
   return null;
 }
 
+function quartersSeatAt(x, z) {
+  for (const s of Object.values(quarters.seats)) {
+    if (s.stand && Math.hypot(x - s.stand[0], z - s.stand[1]) < 0.10) return s;
+  }
+  return null;
+}
+
+// Quarters seats keep the file yaw (0 = south, CCW from above = Three.js rotation.y).
+function placeOnQuartersSeat(inst, s) {
+  inst.root.position.set(s.x, +(s.top - sitHipOffset(inst)).toFixed(4), s.z);
+  inst.yaw = s.yaw;
+  inst.seat = s.id;
+}
+
 function placeOnLoungeSeat(inst, s) {
   inst.root.position.set(s.x, +(s.top - sitHipOffset(inst)).toFixed(4), s.z);
   inst.yaw = 0;
@@ -1406,6 +1543,7 @@ const STANDING_STANDS = {
   medical: ["Bedside north", "Bedside south", "Surgery", "Office", "Lab bench", "Lab floor", "Hall"],
   berthing: ["Cabin west", "Cabin mid", "Cabin east", "Aft hall", "Seating"],
   lounge: ["Bar Counter", "Bar west", "Galley pass", "Hydroponics", "Hydroponics east", "Viewport", "Replicator", "Floor"],
+  quarters: ["Your Rack", "Desk", "Guest Chair"],
   gym: ["Sparring Mat", "Punching bag", "Weight rack", "Equipment locker", "Treadmill 1", "Treadmill 2", "Treadmill 3", "Stretching mats"],
 };
 function ltSimWalkYaw(L) {
@@ -1417,7 +1555,7 @@ function ltSimWalkYaw(L) {
 
 function standingFacingAt(p) {
   const deck = currentDeck();
-  const fp = deck === "medical" ? sickbay && sickbay.fp : deck === "berthing" ? berthing && berthing.fp : deck === "lounge" ? lounge && lounge.fp : deck === "gym" ? gym && gym.fp : null;
+  const fp = deck === "medical" ? sickbay && sickbay.fp : deck === "berthing" ? berthing && berthing.fp : deck === "lounge" ? lounge && lounge.fp : deck === "gym" ? gym && gym.fp : deck === "quarters" ? quarters && quarters.fp : null;
   if (!fp || !STANDING_STANDS[deck]) return null;
   let best = null, bd = 0.22;
   for (const name of STANDING_STANDS[deck]) {
@@ -1426,12 +1564,15 @@ function standingFacingAt(p) {
     const d = Math.hypot(p.x - st.x, p.z - st.z);
     if (d < bd) { bd = d; best = st; }
   }
-  return best ? best.facing : null;
+  if (!best) return null;
+  // Quarters files name facings north/south/east/west (and diagonals via yaw_deg).
+  if (deck === "quarters") return best.yaw_deg != null ? { yaw: best.yaw_deg * Math.PI / 180 } : best.facing;
+  return best.facing;
 }
 
 function atLiftStand(p) {
   const deck = currentDeck();
-  const fp = deck === "medical" ? sickbay && sickbay.fp : deck === "berthing" ? berthing && berthing.fp : deck === "lounge" ? lounge && lounge.fp : deck === "gym" ? gym && gym.fp : null;
+  const fp = deck === "medical" ? sickbay && sickbay.fp : deck === "berthing" ? berthing && berthing.fp : deck === "lounge" ? lounge && lounge.fp : deck === "gym" ? gym && gym.fp : deck === "quarters" ? quarters && quarters.fp : null;
   const st = fp && fp._stands.Turbolift;
   return !!st && Math.hypot(p.x - st.x, p.z - st.z) < 0.35;
 }
@@ -1456,7 +1597,8 @@ function updateCrew(dt) {
   const onBerthing = currentDeck() === "berthing" && !!berthing;
   const onLounge = currentDeck() === "lounge" && !!lounge;
   const onGym = currentDeck() === "gym" && !!gym;
-  const exactWalk = (onBridge && bridge) || onSickbay || onBerthing || onLounge || onGym;
+  const onQuarters = currentDeck() === "quarters" && !!quarters;
+  const exactWalk = (onBridge && bridge) || onSickbay || onBerthing || onLounge || onGym || onQuarters;
   const activeIds = new Set();
   const chatPartner = ltChatPartner();
 
@@ -1467,7 +1609,8 @@ function updateCrew(dt) {
     if (lt) {
       const p = deckTo3D(L.x, L.y);
       const ltLies = (onSickbay && L.mode === "use" && L.node === "biobed") ||
-        (onBerthing && L.mode === "use" && L.node === "bunk");
+        (onBerthing && L.mode === "use" && L.node === "bunk") ||
+        (onQuarters && L.mode === "use" && L.node === "rack");
       if (!ltLies) resetLie(lt);
       const vx = lt.inited && dt > 0.0001 ? (p.x - lt.x) / dt : 0;
       const vz = lt.inited && dt > 0.0001 ? (p.z - lt.z) / dt : 0;
@@ -1493,8 +1636,8 @@ function updateCrew(dt) {
         const s = SYSTEMS[L.repairSys];
         const mp = deckTo3D(s.mx, s.my);
         targetYaw = Math.atan2(mp.x - p.x, mp.z - p.z);
-      } else if (L.mode === "use" && nd && (onBridge || onSickbay || onBerthing || onLounge || onGym)) {
-        targetYaw = faceDirToYaw(nd.face);
+      } else if (L.mode === "use" && nd && (onBridge || onSickbay || onBerthing || onLounge || onGym || onQuarters)) {
+        targetYaw = onQuarters && nd.faceYaw != null ? nd.faceYaw : faceDirToYaw(nd.face);
       } else if (L.mode === "use" && nd) {
         const mp = deckTo3D(nd.mx, nd.my);
         if (Math.hypot(mp.x - p.x, mp.z - p.z) > 0.15) targetYaw = Math.atan2(mp.x - p.x, mp.z - p.z);
@@ -1503,12 +1646,13 @@ function updateCrew(dt) {
         // Open floor: keep the direction he walked in (L.dir is stale after a plain walk).
         // Prefer the direction recorded by the walk simulation, so it is known even if no frame was drawn mid-walk.
         const simYaw = ltSimWalkYaw(L);
-        const keepWalk = (onSickbay || onBerthing || onLounge || onGym) && (simYaw != null || lt.walkYaw != null);
+        const keepWalk = (onSickbay || onBerthing || onLounge || onGym || onQuarters) && (simYaw != null || lt.walkYaw != null);
         targetYaw = keepWalk ? (simYaw != null ? simYaw : lt.walkYaw) : faceDirToYaw(L.dir || L.face);
         // Arrived idle at a standing stand: turn to the stand facing instead of keeping the walk direction.
         if (!moving && !chatPartner && L.mode === "idle") {
           const face = standingFacingAt(p);
-          if (face) targetYaw = faceDirToYaw(face);
+          if (face && typeof face === "object") targetYaw = face.yaw;
+          else if (face) targetYaw = faceDirToYaw(face);
         }
       }
 
@@ -1530,12 +1674,20 @@ function updateCrew(dt) {
       if (loSeat) placeOnLoungeSeat(lt, loSeat);
       const gySeat = onGym && !moving && !chatPartner && L.mode === "idle" ? gymSeatAt(p.x, p.z) : null;
       if (gySeat) placeOnGymSeat(lt, gySeat);
+      // Quarters: the Lt sits only where the game seats him (the Guest Chair node); extra seats stay unused.
+      const qSeat = onQuarters && !moving && !chatPartner && seated && L.node === "guest" ? quarters.seats.guest : null;
+      if (qSeat) placeOnQuartersSeat(lt, qSeat);
       // Lift arrival sets dir "down"; in these cars the doors are north of the stand, so face the doors.
       if ((onSickbay || onBerthing || onLounge || onGym) && !moving && !chatPartner && L.mode === "idle" && atLiftStand(p)) lt.yaw = Math.PI;
+      // Quarters lift car is behind the north door; arrivals face south into the room.
+      if (onQuarters && !moving && !chatPartner && L.mode === "idle" && atLiftStand(p)) lt.yaw = 0;
       lt.root.rotation.y = lt.yaw;
 
       if (ltLies) {
-        if (onBerthing) {
+        if (onQuarters) {
+          const lie = quarters.lie;
+          layOnBed(lt, lie.x, lie.z, "Your Rack", lie.mattress_y, !lie.headWest);
+        } else if (onBerthing) {
           const lie = berthing.fp._lie.Bunk;
           layOnBed(lt, lie.x, lie.z, "Bunk", lie.mattress_y, true);
         } else {
@@ -1544,7 +1696,7 @@ function updateCrew(dt) {
         }
       } else {
         if (moving) setCrewAnim(lt, "Walk", clamp(spd * 0.75, 0.85, 1.45));
-        else if (sbSeat || beSeat || loSeat || gySeat) snapSit(lt);
+        else if (sbSeat || beSeat || loSeat || gySeat || qSeat) snapSit(lt);
         else if (ltSpar) setCrewAnim(lt, "Work", 1);   // no spar clips in 3D: Work is the closest active pose
         else if (seated) setCrewAnim(lt, "Sit", 1);
         else if (L.mode === "repair" || (L.mode === "use" && !chatPartner)) setCrewAnim(lt, "Work", 1);
@@ -1629,6 +1781,10 @@ function updateCrew(dt) {
           }
         }
       }
+      if (onQuarters && n.spot && n.spot.seat === "guest" && quarters.seats.guest) {
+        const s = quarters.seats.guest;
+        if (Math.hypot(p.x - s.stand[0], p.z - s.stand[1]) < 0.3 || Math.hypot(p.x - s.x, p.z - s.z) < 0.3) sbCrewSeat = s;
+      }
       const moving = exactWalk ? n.mode === "walk" : (n.mode === "walk" || spd > 0.12);
       const talkingToLt = (n.mode === "chat" && n.chatWith === L) || n.action === "talk";
 
@@ -1660,6 +1816,7 @@ function updateCrew(dt) {
         if (onBerthing) placeOnBerthingSeat(inst, sbCrewSeat);
         else if (onLounge) placeOnLoungeSeat(inst, sbCrewSeat);
         else if (onGym) placeOnGymSeat(inst, sbCrewSeat);
+        else if (onQuarters) placeOnQuartersSeat(inst, sbCrewSeat);
         else placeOnSickbaySeat(inst, sbCrewSeat);
       }
       else if ((onSickbay || onBerthing || onLounge) && !moving && !talkingToLt && n.mode === "dwell" && n.spot && n.spot.face) {
@@ -1675,6 +1832,7 @@ function updateCrew(dt) {
         inst.root.rotation.y = inst.yaw;
       }
       else if (onGym && !moving && !talkingToLt && !sbCrewSeat && atLiftStand(p)) { inst.yaw = Math.PI; inst.root.rotation.y = inst.yaw; }
+      else if (onQuarters && !moving && !sbCrewSeat && atLiftStand(p)) { inst.yaw = 0; inst.root.rotation.y = inst.yaw; }
       if (moving) setCrewAnim(inst, "Walk", clamp(spd * 0.75, 0.85, 1.45));
       else if (sparPartner) setCrewAnim(inst, "Work", 1);
       else if (sbCrewSeat) snapSit(inst);
@@ -1757,7 +1915,7 @@ function updateFx(t, dt) {
     }
   }
 
-  if (["medical", "berthing", "lounge", "gym"].includes(currentDeck())) for (const sp of faultSprites.values()) sp.visible = false;
+  if (["medical", "berthing", "lounge", "gym", "quarters"].includes(currentDeck())) for (const sp of faultSprites.values()) sp.visible = false;
 
   // Repair progress ring under Lt while repairing
   if (repairRing) {
@@ -1827,6 +1985,17 @@ for (const x of [-6.4, 6.4]) {
 BRIDGE_FRAME_POINTS.room.push([0, 2.85, -4.62], [0, 0, 3.94]);
 
 
+let QUARTERS_FRAME = { tier: null, pts: { room: [], lift: [] } };
+function quartersFramePoints() {
+  if (quarters && QUARTERS_FRAME.tier !== quarters.tier) {
+    const fp = quarters.fp, pts = { room: [], lift: [] };
+    for (const [x, z] of fp["Wall outer outline"]) pts.room.push([x, -0.1, z], [x, 2.95, z]);
+    const st = fp._stands.Turbolift;
+    pts.lift.push([-0.7, 0, st.z], [0.7, 0, st.z], [-0.7, 2.42, st.z], [0.7, 2.42, st.z], [st.x, 2.75, st.z]);
+    QUARTERS_FRAME = { tier: quarters.tier, pts };
+  }
+  return QUARTERS_FRAME.pts;
+}
 const GYM_FRAME_POINTS = { room: [], lift: [] };
 function gymFramePoints() {
   if (!GYM_FRAME_POINTS.room.length && gym) {
@@ -1897,7 +2066,7 @@ function sickbayFramePoints() {
 function updateBridgeCamera() {
   bridgeSafe = deck3dBridgeSafeArea();
   const safe = bridgeSafe;
-  const onSickbay = currentDeck() === "medical" || currentDeck() === "berthing" || currentDeck() === "lounge" || currentDeck() === "gym";
+  const onSickbay = currentDeck() === "medical" || currentDeck() === "berthing" || currentDeck() === "lounge" || currentDeck() === "gym" || currentDeck() === "quarters";
   if (onSickbay) {
     // In portrait the room fills the width; keep it above the corner zoom buttons if necessary.
     const el = document.getElementById("zoomCtl");
@@ -1911,19 +2080,20 @@ function updateBridgeCamera() {
       }
     }
   }
-  const key = [currentDeck(), vw, vh, ...Object.values(safe).map(v => Math.round(v))].join(",");
+  const key = [currentDeck(), currentDeck() === "quarters" && quarters ? quarters.tier : "", vw, vh, ...Object.values(safe).map(v => Math.round(v))].join(",");
   if (key !== bridgeFitKey || !bridgeFit) {
     const portrait = vh > vw;
     // A higher camera in landscape keeps the rearward screen visible and fits short screens.
     const dir = (onSickbay
       ? new THREE.Vector3(0, portrait ? 1.15 : 1.25, portrait ? 0.90 : 0.82)
       : new THREE.Vector3(0, portrait ? 1.0 : 1.05, portrait ? 0.90 : 0.88)).normalize();
-    const look = currentDeck() === "gym" ? new THREE.Vector3(-3.65, 0.8, 0.9)
+    const look = currentDeck() === "quarters" ? new THREE.Vector3(0, 0.8, -1.0)
+      : currentDeck() === "gym" ? new THREE.Vector3(-3.65, 0.8, 0.9)
       : currentDeck() === "lounge" ? new THREE.Vector3(-2.65, 0.8, 1.0)
       : currentDeck() === "berthing" ? new THREE.Vector3(-1.1, 0.8, 0.1)
       : onSickbay ? new THREE.Vector3(-0.35, 0.8, 0.4) : new THREE.Vector3(0, 0.8, -0.25);
     camera.clearViewOffset();
-    const points = Object.values(currentDeck() === "gym" ? gymFramePoints() : currentDeck() === "lounge" ? loungeFramePoints() : currentDeck() === "berthing" ? berthingFramePoints() : onSickbay ? sickbayFramePoints() : BRIDGE_FRAME_POINTS).flat();
+    const points = Object.values(currentDeck() === "quarters" ? quartersFramePoints() : currentDeck() === "gym" ? gymFramePoints() : currentDeck() === "lounge" ? loungeFramePoints() : currentDeck() === "berthing" ? berthingFramePoints() : onSickbay ? sickbayFramePoints() : BRIDGE_FRAME_POINTS).flat();
     const measure = d => {
       camera.position.copy(look).addScaledVector(dir, d);
       camera.lookAt(look);
@@ -1986,9 +2156,9 @@ function updateBridgeCamera() {
 }
 
 function updateCamera(dt) {
-  const far = ["medical", "berthing", "lounge", "gym"].includes(currentDeck()) ? 400 : 120;
+  const far = ["medical", "berthing", "lounge", "gym", "quarters"].includes(currentDeck()) ? 400 : 120;
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
-  if ((currentDeck() === "bridge" && bridge) || (currentDeck() === "medical" && sickbay) || (currentDeck() === "berthing" && berthing) || (currentDeck() === "lounge" && lounge) || (currentDeck() === "gym" && gym)) { updateBridgeCamera(); return; }
+  if ((currentDeck() === "bridge" && bridge) || (currentDeck() === "medical" && sickbay) || (currentDeck() === "berthing" && berthing) || (currentDeck() === "lounge" && lounge) || (currentDeck() === "gym" && gym) || (currentDeck() === "quarters" && quarters)) { updateBridgeCamera(); return; }
   if (camera.view && camera.view.enabled) camera.clearViewOffset();
   const portrait = vh > vw;
   const lp = deckTo3D(G.lt.x, G.lt.y);
@@ -2278,7 +2448,36 @@ function pickLounge3D(sx, sy) {
   return null;
 }
 
+function pickQuarters3D(sx, sy) {
+  const dk = DECKS.quarters, fp = quarters.fp;
+  const tapR = clamp(vw / 17, 16, 46);
+  let best = null, bd = tapR;
+  const consider = (q, result, radius = tapR) => {
+    const sc = projectToScreen(q[0], q[1], q[2]);
+    if (!sc) return;
+    const d = Math.hypot(sc.sx - sx, sc.sy - sy);
+    if (d < bd && d < radius) { bd = d; best = result; }
+  };
+  const st = fp._stands.Turbolift;
+  for (const y of [0.85, 1.25, 1.8]) consider([st.x, y, st.z], { hit: { kind: "lift" }, fx: dk.lift.x, fy: dk.lift.y });
+  for (const [id, name] of [["rack", "Your Rack"], ["desk", "Desk"], ["guest", "Guest Chair"]]) {
+    const s = fp._stands[name], n = dk.nodes[id];
+    consider([s.x, 0.3, s.z], { hit: { kind: "use", id }, fx: n.x, fy: n.y }, Math.min(tapR, 22));
+  }
+  if (best) return best;
+  _ndc.set((sx / vw) * 2 - 1, -(sy / vh) * 2 + 1);
+  _raycaster.setFromCamera(_ndc, camera);
+  if (_raycaster.ray.intersectPlane(_floorPlane, _hitPt)) {
+    const [fx, fy] = world3DToDeck(_hitPt.x, _hitPt.z, "quarters");
+    if (quarters.pathing.isClearFrac(fx, fy)) return { hit: null, fx, fy };
+    const near = nearestWalkablePoint("quarters", fx, fy);
+    return { hit: null, fx: near[0], fy: near[1] };
+  }
+  return null;
+}
+
 export function pickDeck3D(sx, sy) {
+  if (currentDeck() === "quarters") return quarters ? pickQuarters3D(sx, sy) : null;
   if (currentDeck() === "gym") return gym ? pickGym3D(sx, sy) : null;
   if (currentDeck() === "lounge") return lounge ? pickLounge3D(sx, sy) : null;
   if (!camera || !vw || !vh) return null;

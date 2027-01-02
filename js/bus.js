@@ -2,7 +2,7 @@
 // Two status lines: the Lt line is derived every frame from G.lt (crew.js ltStatus), and ship news (orders, red
 // alert, deck tasks, arrivals) goes through shipNews() into its own line, so news never overwrites the Lt's activity.
 import { G } from "./state.js";
-const subs = { log: [], toast: [], news: [], fx: [], alert: [] };
+const subs = { log: [], toast: [], dismiss: [], news: [], fx: [], alert: [] };
 export const on = (k, fn) => subs[k].push(fn);
 export function log(msg, cls = "", tag = null) {   // pass 12 HOLD 1: tag "rom" = a romance line (hidden from the ship log while romance is off)
   const e = { sd: G.ship.stardate.toFixed(1), msg, cls, t: Math.round(G.ship.elapsed) }; if (tag) e.tag = tag;
@@ -11,6 +11,7 @@ export function log(msg, cls = "", tag = null) {   // pass 12 HOLD 1: tag "rom" 
   subs.log.forEach(f => f(e));
 }
 export function toast(msg, kind = "") { subs.toast.forEach(f => f(msg, kind)); }
+export function dismissToast(msg) { subs.dismiss.forEach(f => f(msg)); }
 // encounter weighting: the battlecruiser's red-alert card. A danger alert, so it is NOT behind the cheerful() quiet gate;
 // Nothing about it is saved.
 export function redAlertCard(card) { subs.alert.forEach(f => f(card)); }

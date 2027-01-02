@@ -509,6 +509,12 @@ export function playAwayPhaserFx(host, done) {
 }
 
 // Wire live refresh from sim tick
+LA.sessionUI.refresh = () => {
+  const m = document.getElementById("ltActChat");
+  if (!m || m.hidden) return; // the player dismissed the wait dialog; don't reopen it
+  refreshLtAct();
+};
+
 LA.phaserUI.refresh = () => {
   const s = LA.A().session;
   if (!s || s.kind !== "phaser") return;

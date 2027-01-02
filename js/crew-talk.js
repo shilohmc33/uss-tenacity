@@ -6,7 +6,7 @@ import { pr, Pr, prFill, START_CREW } from "./roster.js";
 import { ltAddr, ltNamed, ltLast } from "./ltname.js";
 import { findPath, isWalkable } from "./path.js";
 import { idlePaused, PACE_RT, isPresent } from "./pacing.js";
-import { toast } from "./bus.js";
+import { toast, dismissToast } from "./bus.js";
 
 const P = () => G.prog;
 const rnd = a => a[Math.floor(Math.random() * a.length)];
@@ -956,9 +956,14 @@ export function speakerPresence(id) {
   return { mode: "approach", dist, npc: n, spot, path };
 }
 
+export function clearApproachToast(id) {
+  const o = id && P().crew && P().crew.occ && P().crew.occ[id];
+  if (o) dismissToast(`${o.short} is coming over…`);
+}
 /** Clear approach walk markers and send the speaker back to duty / battle station. Shared exit for every leave path. */
 export function endApproach(id, reason = "end") {
   if (!id) return;
+  clearApproachToast(id);
   const mod = NASync();
   if (mod && typeof mod.returnToDuty === "function") mod.returnToDuty(id);
   else {
@@ -993,6 +998,7 @@ export function endApproachesOnAlert() {
 
 /** Arrive beside Lt for dialogue: stop walking, linger facing them — do NOT send back to post yet. */
 function settleArrived(id) {
+  clearApproachToast(id);
   const n = speakerNpc(id), L = G.lt;
   if (!n) return;
   n.path = null; n.pathI = 0; n.next = null; n.target = null; n.chatNode = null;
